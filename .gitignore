@@ -1,0 +1,8 @@
+node_modules/
+dist/
+# Werden von scripts/fetch-assets.mjs erzeugt
+public/mediapipe/
+public/models/
+# Eigene Posenaufnahmen bleiben privat (das Repo ist öffentlich)
+recordings/
+*.log

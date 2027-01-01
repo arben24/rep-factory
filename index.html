@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Der Browser blockiert damit jede Verbindung zu fremden Servern, auch die Nutzungsmetriken von MediaPipe. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <meta name="theme-color" content="#14171c" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <title>RepFactory – Testseite</title>
+  </head>
+  <body>
+    <main id="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+
+      <section id="hud" hidden>
+        <div id="count" aria-live="polite">0</div>
+        <div id="hint" role="status"></div>
+      </section>
+
+      <section id="start">
+        <h1>RepFactory</h1>
+        <p class="lead">Testseite für die Kniebeugen-Erkennung</p>
+        <ol>
+          <li>Handy hochkant aufstellen, etwa auf Hüfthöhe</li>
+          <li>Rund 2 m Abstand, Körper etwa 45° zur Kamera drehen</li>
+          <li>Für gutes Licht sorgen, das Fenster nicht im Rücken</li>
+        </ol>
+        <button id="start-button" class="primary">Kamera starten</button>
+        <p id="start-status" role="status"></p>
+        <p class="privacy">Das Kamerabild bleibt auf diesem Gerät. Es wird weder gespeichert noch gesendet.</p>
+      </section>
+    </main>
+
+    <footer id="panel" hidden>
+      <dl id="stats">
+        <div><dt>FPS</dt><dd id="fps">–</dd></div>
+        <div><dt>Kamera</dt><dd id="camera-fps">–</dd></div>
+        <div><dt>Rechenzeit</dt><dd id="inference">–</dd></div>
+        <div><dt>Knie</dt><dd id="angle">–</dd></div>
+        <div><dt>Phase</dt><dd id="phase">–</dd></div>
+        <div><dt>Modell</dt><dd id="model">–</dd></div>
+      </dl>
+      <div id="actions">
+        <label>Modell
+          <select id="model-select">
+            <option value="auto">Auto</option>
+            <option value="full">full</option>
+            <option value="lite">lite</option>
+          </select>
+        </label>
+        <button id="reset-button">Zurücksetzen</button>
+        <button id="record-button">Aufnehmen</button>
+      </div>
+    </footer>
+
+    <dialog id="save-dialog">
+      <form method="dialog">
+        <h2>Aufnahme speichern</h2>
+        <p>Gespeichert werden nur Körperpunkte, keine Bilder.</p>
+        <p>Gezählt: <strong id="save-counted">0</strong></p>
+        <label>Wirklich gemacht
+          <input id="save-actual" type="number" inputmode="numeric" min="0" max="999" />
+        </label>
+        <div class="row">
+          <button value="discard">Verwerfen</button>
+          <button value="save" class="primary">Speichern</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

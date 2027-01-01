@@ -25,6 +25,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Zeigt Erinnerungen an, wenn Chrome die App im Hintergrund weckt.
+        importScripts: ['reminder-sw.js'],
         // Auch Modelle und WASM, damit das Spiel ohne Internet läuft.
         globPatterns: ['**/*.{html,js,css,svg,png,wasm,task}'],
         maximumFileSizeToCacheInBytes: 20_000_000,

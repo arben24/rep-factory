@@ -34,6 +34,7 @@ import { renderTrophies } from './ui/trophies';
 import { voice } from './ui/voice';
 import { installModel, openMicrophone } from './speech/recognizer';
 import { voiceControl } from './speech/voiceControl';
+import { reminders } from './reminders/reminders';
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const message = el('message');
@@ -456,6 +457,31 @@ speechBox.addEventListener('change', async () => {
   }
 });
 
+const reminderBox = el<HTMLInputElement>('reminders');
+const reminderStatus = el('reminders-status');
+const REMINDER_HELP = 'Deine Stadt meldet sich, wenn sie dich braucht: höchstens einmal am Tag und nie an Ruhetagen. Die Uhrzeit bestimmt Chrome.';
+async function showReminders(): Promise<void> {
+  reminderBox.checked = reminders.enabled;
+  reminderStatus.textContent = reminders.enabled ? await reminders.status() : REMINDER_HELP;
+}
+reminderBox.addEventListener('change', async () => {
+  reminderBox.disabled = true;
+  try {
+    if (reminderBox.checked) await reminders.enable(state);
+    else await reminders.disable();
+    await showReminders();
+  } catch (error) {
+    reminderBox.checked = reminders.enabled;
+    reminderStatus.textContent = error instanceof Error ? error.message : REMINDER_HELP;
+  } finally {
+    reminderBox.disabled = false;
+  }
+});
+const planReminders = (): void => void reminders.update(state).catch((error: unknown) => console.warn('Erinnerungen nicht geplant', error));
+function reopenReminders(): void {
+  reminders.opened().catch((error: unknown) => console.warn('Erinnerungen nicht angemeldet', error)).finally(() => void showReminders());
+}
+
 el('export-button').addEventListener('click', () => {
   downloadJson(serialize(state), 'repfactory-spielstand');
 });
@@ -486,8 +512,13 @@ el('new-button').addEventListener('click', () => {
 // --- Laufender Betrieb
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') save();
-  else render();
+  if (document.visibilityState === 'hidden') {
+    save();
+    planReminders();
+  } else {
+    render();
+    reopenReminders();
+  }
 });
 // Ein zweiter offener Tab übernimmt den neuesten Stand, statt ihn zu überschreiben.
 window.addEventListener('storage', () => {
@@ -501,7 +532,9 @@ render();
 if (loaded.broken) say('Der Spielstand war beschädigt. Eine Kopie ist gesichert, das Spiel beginnt neu.', true);
 // Nur wegen des Tageswechsels: Ohne Training ändert sich am Spielstand nichts.
 setInterval(() => {
-  if (!training && document.visibilityState === 'visible') render();
+  if (training || document.visibilityState !== 'visible') return;
+  render();
+  planReminders();
 }, 30_000);
 setInterval(() => {
   if (document.visibilityState === 'visible') save();
@@ -520,6 +553,8 @@ requestAnimationFrame(loop);
 // Mit #intro am Ende der Adresse lässt sich die Einführung auch direkt verlinken.
 if (firstVisit || location.hash === '#intro') openIntro();
 
+planReminders();
+reopenReminders();
 void navigator.storage?.persist?.();
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch((error: unknown) => console.warn('Offline-Modus nicht verfügbar', error));

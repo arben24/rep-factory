@@ -340,6 +340,17 @@ export const CONFIG = {
     modelBytes: 46_500_000,
   },
 
+  /** Erinnerungen der installierten App. */
+  reminders: {
+    /** Nur zwischen diesen Uhrzeiten, in vollen Stunden. */
+    from: 9,
+    to: 21,
+    /** So viele Tage im Voraus. Wer länger wegbleibt, wird in Ruhe gelassen. */
+    days: 14,
+    /** Wunsch an Chrome. Wie oft es die App wirklich weckt, entscheidet es selbst. */
+    minIntervalMs: 12 * 3_600_000,
+  },
+
   ui: {
     fpsWindowMs: 1000,
     /** Wie lange Hinweise wie "tiefer gehen" stehen bleiben. */

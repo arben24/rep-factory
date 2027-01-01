@@ -301,7 +301,7 @@ legend { padding: 0 0.3rem; color: var(--muted); }
 /* Unter dem kleinen Kamerabild. */
 #mic { position: absolute; top: 11.1rem; left: 0; white-space: nowrap; color: #6ff0c2; }
 #mic::before { content: ''; display: inline-block; width: 0.55em; height: 0.55em; margin-right: 0.35em; border-radius: 50%; background: currentColor; }
-#speech-status { margin: -0.5rem 0 0.9rem 1.9rem; font-size: 0.9rem; }
+#speech-status, #reminders-status { margin: -0.5rem 0 0.9rem 1.9rem; font-size: 0.9rem; }
 #ask, #paused {
   position: absolute; top: 50%; left: 50%; z-index: 2; display: grid; gap: 0.5rem; width: min(92%, 24rem); padding: 1.1rem; border: 2px solid var(--accent);
   border-radius: 14px; background: #1b2028; text-align: center; transform: translate(-50%, -50%); pointer-events: auto;

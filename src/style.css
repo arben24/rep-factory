@@ -134,6 +134,40 @@ input[type='checkbox'], input[type='radio'] { display: inline-block; width: 1.3r
 .choices button:disabled { opacity: 1; }
 .choices .gift { border: 2px solid var(--accent); }
 
+/* Einführung */
+#intro-button { width: 100%; margin-bottom: 1rem; }
+#intro { position: fixed; inset: 0; z-index: 5; background: var(--bg); }
+#intro-player, #intro-overview { display: flex; flex-direction: column; height: 100%; }
+#intro-segments { display: flex; gap: 0.25rem; padding: 0.5rem 0.7rem 0; }
+#intro-segments button { flex: 1; min-width: 0; min-height: 1.6rem; padding: 0; border: 0; background: none; }
+#intro-segments button::before { content: none; }
+#intro-segments i { display: block; height: 0.3rem; border-radius: 99px; background: var(--accent); }
+#intro-segments button { position: relative; display: flex; align-items: center; }
+#intro-segments button::after { content: ''; position: absolute; inset: calc(50% - 0.15rem) 0 auto; height: 0.3rem; border-radius: 99px; background: rgb(255 255 255 / 0.2); }
+#intro header { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.7rem 0.6rem; }
+#intro header span { margin-right: auto; color: var(--muted); font-size: 0.95rem; }
+#intro header button { min-height: 2.5rem; font-size: 0.95rem; }
+#intro-canvas { flex: 1 1 0; width: 100%; min-height: 0; }
+#intro-side { flex: none; display: flex; flex-direction: column; }
+#intro-text { min-height: 10.5rem; max-height: 42dvh; overflow: auto; padding: 0.9rem 1rem 0.4rem; }
+#intro-text h2 { margin: 0 0 0.3rem; font-size: 1.5rem; line-height: 1.2; color: var(--accent); }
+#intro-text p { margin: 0; font-size: 1.1rem; }
+#intro-text ul { margin: 0; padding-left: 1.2rem; line-height: 1.45; }
+#intro-text li { margin-bottom: 0.35rem; }
+#intro nav { display: flex; gap: 0.5rem; padding: 0.6rem 1rem calc(0.7rem + env(safe-area-inset-bottom)); }
+#intro nav button { flex: 1; min-height: 3.2rem; padding-inline: 0.4rem; }
+#intro nav .primary { flex: 1.4; }
+#intro-overview > div { flex: 1; min-height: 0; overflow: auto; padding: 1.1rem 1rem; }
+#intro-overview > div > * { max-width: 44rem; margin-inline: auto; }
+#intro-overview p { color: #c6cfda; }
+#intro-overview h2 { font-size: 1.4rem; }
+#intro-overview > div > button { display: block; width: 100%; margin-top: 1rem; }
+#intro-overview nav { border-top: 1px solid var(--line); }
+#intro-topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; padding: 0; list-style: none; }
+#intro-topics button { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; overflow: hidden; text-align: left; background: var(--panel); }
+#intro-topics canvas { width: 100%; height: 7.5rem; }
+#intro-topics b { padding: 0.6rem 0.7rem; line-height: 1.25; }
+
 /* Dialoge */
 #plan-dialog, #trophy-dialog, #summary-dialog { max-height: 92dvh; overflow: auto; padding: 1.1rem; width: min(32rem, 94vw); }
 dialog .close, #summary-city { width: 100%; margin-top: 0.8rem; }
@@ -236,6 +270,14 @@ dialog h2 { margin-top: 0; outline: none; }
 
 @media (orientation: landscape) and (max-height: 600px) {
   #city { flex-direction: row; }
+  #intro-player { display: grid; grid-template: auto auto 1fr / 1fr 19rem; }
+  #intro-segments { grid-column: 1 / 3; }
+  #intro-canvas { grid-area: 2 / 1 / 4 / 2; width: 100%; height: 100%; }
+  #intro header { grid-area: 2 / 2; }
+  #intro-side { grid-area: 3 / 2; min-height: 0; }
+  #intro-text { flex: 1; min-height: 0; max-height: none; }
+  #intro-text h2 { font-size: 1.2rem; }
+  #intro-text p { font-size: 1rem; }
   #city-canvas { width: auto; min-width: 0; }
   #city-top { right: 19rem; }
   #city-panel { width: 19rem; max-height: none; border-top: 0; border-left: 1px solid var(--line); }

@@ -40,6 +40,7 @@
         <ul id="gallery"></ul>
       </section>
       <section id="help">
+        <button type="button" id="intro-button">Einführung ansehen</button>
         <details>
           <summary>So stellst du das Handy auf</summary>
           <ul>
@@ -83,6 +84,42 @@
         <button id="trophy-button">Erfolge <b id="trophy-count"></b></button>
         <button id="train-button" class="primary">Training starten</button>
       </nav>
+    </main>
+
+    <main id="intro" aria-label="Einführung" hidden>
+      <section id="intro-player" data-i="player">
+        <div id="intro-segments" data-i="segments"></div>
+        <header>
+          <span data-i="step"></span>
+          <button type="button" data-i="voice" hidden>Vorlesen</button>
+          <button type="button" data-i="skip">Überspringen</button>
+        </header>
+        <canvas id="intro-canvas" aria-hidden="true"></canvas>
+        <div id="intro-side">
+          <div id="intro-text">
+            <h2 data-i="title"></h2>
+            <p data-i="caption" aria-live="polite"></p>
+            <ul data-i="details"></ul>
+          </div>
+          <nav>
+            <button type="button" data-i="back">Zurück</button>
+            <button type="button" data-i="pause">Pause</button>
+            <button type="button" data-i="next" class="primary">Weiter</button>
+          </nav>
+        </div>
+      </section>
+      <section id="intro-overview" data-i="overview" hidden>
+        <div>
+          <h2>Was möchtest du genauer wissen?</h2>
+          <p>Tippe auf ein Thema. Du findest alles auch später auf der Startseite unter „Einführung ansehen“.</p>
+          <ul id="intro-topics" data-i="topics"></ul>
+          <button type="button" data-i="replay">Film noch einmal ansehen</button>
+        </div>
+        <nav>
+          <button type="button" data-i="play">Zur Fabrik</button>
+          <button type="button" data-i="train" class="primary">Erstes Training</button>
+        </nav>
+      </section>
     </main>
 
     <main id="city" hidden>

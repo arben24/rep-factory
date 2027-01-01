@@ -21,6 +21,7 @@ import { formatNumber } from './ui/format';
 import { prepare } from './ui/scene/canvas';
 import { MATERIAL_TEXT, amountText, brickText, countText, machineName, projectName, rankName } from './ui/texts';
 import { QuestBoard, giverOf, openQuestsText, rewardText } from './ui/quests';
+import { IntroView, introPending } from './ui/intro/introView';
 import { renderTrophies } from './ui/trophies';
 import { voice } from './ui/voice';
 
@@ -31,10 +32,13 @@ const planDialog = el<HTMLDialogElement>('plan-dialog');
 const trophyDialog = el<HTMLDialogElement>('trophy-dialog');
 const summaryDialog = el<HTMLDialogElement>('summary-dialog');
 
+/** Beim allerersten Besuch läuft der Einstiegsfilm. Muss vor dem ersten Speichern feststehen. */
+const firstVisit = introPending.check(localStorage, localStorage.getItem('repfactory-save') !== null);
 const loaded = loadGame(localStorage);
 let state: GameState = loaded.state;
 let training = false;
 let inCity = false;
+let inIntro = false;
 /** Was die laufende Einheit gebracht hat, für die Zusammenfassung. */
 let session = newSession();
 
@@ -108,6 +112,34 @@ function drawTown(now: number): void {
   if (box.bottom < 0 || box.top > innerHeight) return;
   const view = prepare(townCanvas);
   if (view) cityScene.draw(view.ctx, view.w, view.h, dt, cityScene.fit(view.w, view.h), hourNow());
+}
+
+// --- Einführung
+
+/** Nach dem Film gleich die Trainingsauswahl öffnen? */
+let trainAfterIntro = false;
+const intro = new IntroView(el('intro'), (train) => {
+  trainAfterIntro = train;
+  history.back();
+});
+function openIntro(): void {
+  inIntro = true;
+  el('game').hidden = true;
+  el('intro').hidden = false;
+  intro.open();
+  if (location.hash === '#intro') history.replaceState(null, '', location.pathname + location.search);
+  history.pushState('intro', '');
+}
+function closeIntro(): void {
+  inIntro = false;
+  intro.close();
+  introPending.done(localStorage);
+  el('intro').hidden = true;
+  el('game').hidden = false;
+  window.scrollTo(0, 0);
+  render();
+  if (trainAfterIntro) openPlans();
+  trainAfterIntro = false;
 }
 
 const host: TrainingHost = {
@@ -252,10 +284,12 @@ function showSummary(counts: string): void {
   summaryDialog.showModal();
 }
 
-el('train-button').addEventListener('click', () => {
+function openPlans(): void {
   renderPlans();
   planDialog.showModal();
-});
+}
+el('train-button').addEventListener('click', openPlans);
+el('intro-button').addEventListener('click', openIntro);
 el('free-button').addEventListener('click', () => void begin(null));
 for (const [id, knees] of [['variant-knees', true], ['variant-full', false]] as const) {
   el(id).addEventListener('change', () => {
@@ -269,6 +303,7 @@ el('finish-button').addEventListener('click', () => history.back());
 window.addEventListener('popstate', () => {
   endTraining();
   if (inCity) showCity(false);
+  if (inIntro) closeIntro();
 });
 el('city-button').addEventListener('click', openCity);
 townCanvas.addEventListener('click', openCity);
@@ -349,13 +384,16 @@ setInterval(() => {
 const loop = (now: number) => {
   requestAnimationFrame(loop);
   if (training) return;
-  if (inCity) cityView.draw(now);
+  if (inIntro) intro.draw(now);
+  else if (inCity) cityView.draw(now);
   else {
     view.draw(now);
     drawTown(now);
   }
 };
 requestAnimationFrame(loop);
+// Mit #intro am Ende der Adresse lässt sich die Einführung auch direkt verlinken.
+if (firstVisit || location.hash === '#intro') openIntro();
 
 void navigator.storage?.persist?.();
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

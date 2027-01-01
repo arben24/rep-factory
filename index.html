@@ -6,63 +6,111 @@
     <!-- Der Browser blockiert damit jede Verbindung zu fremden Servern, auch die Nutzungsmetriken von MediaPipe. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <meta name="theme-color" content="#14171c" />
+    <meta name="description" content="Incremental Game, das mit echten Fitnessübungen gesteuert wird." />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-    <title>RepFactory – Testseite</title>
+    <title>RepFactory</title>
   </head>
   <body>
-    <main id="stage">
-      <video id="video" playsinline muted></video>
-      <canvas id="overlay"></canvas>
-
-      <section id="hud" hidden>
-        <div id="count" aria-live="polite">0</div>
-        <div id="hint" role="status"></div>
+    <main id="game">
+      <header><h1>RepFactory</h1></header>
+      <section id="status" aria-label="Fabrik"></section>
+      <section id="action">
+        <button id="train-button" class="primary">Training starten</button>
+        <p id="message" role="status"></p>
       </section>
-
-      <section id="start">
-        <h1>RepFactory</h1>
-        <p class="lead">Testseite für die Kniebeugen-Erkennung</p>
-        <ol>
-          <li>Handy hochkant aufstellen, etwa auf Hüfthöhe</li>
-          <li>Rund 2 m Abstand, Körper etwa 45° zur Kamera drehen</li>
-          <li>Für gutes Licht sorgen, das Fenster nicht im Rücken</li>
-        </ol>
-        <button id="start-button" class="primary">Kamera starten</button>
-        <p id="start-status" role="status"></p>
+      <section id="upgrades">
+        <h2>Ausbauen</h2>
+        <div id="shop"></div>
+      </section>
+      <section id="help">
+        <details>
+          <summary>So stellst du das Handy auf</summary>
+          <ul>
+            <li>Hochkant, etwa auf Hüfthöhe, rund 2 m entfernt</li>
+            <li>Kniebeugen: etwa 45° zur Kamera gedreht</li>
+            <li>Hampelmänner: eher frontal, auch mit Schritten statt Sprüngen</li>
+            <li>Gutes Licht, das Fenster nicht im Rücken</li>
+          </ul>
+          <p>Welche Übung du machst, erkennt das Spiel selbst.</p>
+        </details>
+        <details>
+          <summary>So funktioniert die Fabrik</summary>
+          <p>Eine Kniebeuge zählt 2 Punkte, ein Hampelmann 1 Punkt. Bei 100 Punkten ist das Tagesziel erreicht, danach sinkt der Bonus.</p>
+          <p>Der Tag danach ist Ruhetag: Deine Maschinen laufen schneller, auch ohne Training. Drei Tagesziele in einer Woche bringen einen Stern mit dauerhaft 10 % mehr Produktion.</p>
+          <p>Verpasste Tage kosten nichts.</p>
+        </details>
+        <details>
+          <summary>Spielstand</summary>
+          <div class="row">
+            <button id="export-button">Exportieren</button>
+            <button id="import-button">Importieren</button>
+            <button id="new-button">Neu beginnen</button>
+          </div>
+          <input id="import-file" type="file" accept="application/json,.json" hidden />
+        </details>
         <p class="privacy">Das Kamerabild bleibt auf diesem Gerät. Es wird weder gespeichert noch gesendet.</p>
       </section>
     </main>
 
-    <footer id="panel" hidden>
-      <dl id="stats">
-        <div><dt>FPS</dt><dd id="fps">–</dd></div>
-        <div><dt>Kamera</dt><dd id="camera-fps">–</dd></div>
-        <div><dt>Rechenzeit</dt><dd id="inference">–</dd></div>
-        <div><dt>Knie</dt><dd id="angle">–</dd></div>
-        <div><dt>Phase</dt><dd id="phase">–</dd></div>
-        <div><dt>Modell</dt><dd id="model">–</dd></div>
-      </dl>
-      <div id="actions">
-        <label>Modell
-          <select id="model-select">
-            <option value="auto">Auto</option>
-            <option value="full">full</option>
-            <option value="lite">lite</option>
-          </select>
-        </label>
-        <button id="reset-button">Zurücksetzen</button>
-        <button id="record-button">Aufnehmen</button>
+    <main id="training" hidden>
+      <div id="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div id="hud">
+          <div id="hud-top"><strong id="hud-energy"></strong><span id="hud-goal"></span></div>
+          <div id="hud-count">
+            <div id="count" aria-live="polite">0</div>
+            <div id="exercise"></div>
+            <div id="gain"></div>
+          </div>
+          <div id="hint" role="status"></div>
+        </div>
       </div>
-    </footer>
+      <footer id="panel">
+        <div id="diagnose" hidden>
+          <dl id="stats">
+            <div><dt>FPS</dt><dd id="fps">–</dd></div>
+            <div><dt>Kamera</dt><dd id="camera-fps">–</dd></div>
+            <div><dt>Rechenzeit</dt><dd id="inference">–</dd></div>
+            <div><dt>Knie</dt><dd id="angle">–</dd></div>
+            <div><dt>Phase</dt><dd id="phase">–</dd></div>
+            <div><dt>Modell</dt><dd id="model">–</dd></div>
+          </dl>
+          <div class="actions">
+            <label>Modell
+              <select id="model-select">
+                <option value="auto">Auto</option>
+                <option value="full">full</option>
+                <option value="lite">lite</option>
+              </select>
+            </label>
+            <button id="reset-button">Zurücksetzen</button>
+            <button id="record-button">Aufnehmen</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="diagnose-button">Diagnose</button>
+          <button id="finish-button" class="primary">Fertig</button>
+        </div>
+      </footer>
+    </main>
 
     <dialog id="save-dialog">
       <form method="dialog">
         <h2>Aufnahme speichern</h2>
         <p>Gespeichert werden nur Körperpunkte, keine Bilder.</p>
         <p>Gezählt: <strong id="save-counted">0</strong></p>
+        <label>Übung
+          <select id="save-exercise">
+            <option value="squat">Kniebeugen</option>
+            <option value="jumpingJack">Hampelmänner</option>
+            <option value="none">Keine (z. B. Umherlaufen)</option>
+          </select>
+        </label>
         <label>Wirklich gemacht
           <input id="save-actual" type="number" inputmode="numeric" min="0" max="999" />
         </label>

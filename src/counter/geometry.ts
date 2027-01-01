@@ -11,7 +11,7 @@ export function jointAngle(a: Point, b: Point, c: Point): number {
 }
 
 /** Median über drei Werte gegen einzelne Ausreißer, danach zeitabhängige Glättung. */
-export class AngleFilter {
+export class SmoothingFilter {
   private recent: number[] = [];
   private value: number | null = null;
   private lastT = 0;

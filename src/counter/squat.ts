@@ -1,7 +1,7 @@
 import { CONFIG } from '../config';
 import type { SquatConfig } from '../config';
 import type { PoseFrame } from '../pose/types';
-import { AngleFilter } from './geometry';
+import { SmoothingFilter } from './geometry';
 import { readLegs } from './legs';
 import type { LegReading } from './legs';
 import type { CounterEvent, CounterStatus, ExerciseCounter, RejectReason } from './types';
@@ -18,7 +18,7 @@ export class SquatCounter implements ExerciseCounter {
   private angle: number | null = null;
   private problem: CounterStatus['problem'] = null;
 
-  private readonly filter: AngleFilter;
+  private readonly filter: SmoothingFilter;
   private lastSeen: number | null = null;
   /** Zuletzt aufrechte Haltung, zugleich Startpunkt der nächsten Wiederholung. */
   private standing: { t: number; legs: LegReading } | null = null;
@@ -26,7 +26,7 @@ export class SquatCounter implements ExerciseCounter {
   private bottom: LegReading | null = null;
 
   constructor(private readonly config: SquatConfig = CONFIG.squat) {
-    this.filter = new AngleFilter(config.smoothingMs);
+    this.filter = new SmoothingFilter(config.smoothingMs);
   }
 
   get status(): CounterStatus {

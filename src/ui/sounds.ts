@@ -1,3 +1,5 @@
+import type { ExerciseId } from '../counter/types';
+
 /** Kurze, gut unterscheidbare Töne. Muss nach einem Tippen gestartet werden. */
 export class Sounds {
   private context: AudioContext | null = null;
@@ -7,10 +9,13 @@ export class Sounds {
     await this.context.resume();
   }
 
-  rep(count: number): void {
+  /** Kniebeuge und Hampelmann klingen verschieden, jede zehnte Wiederholung länger. */
+  rep(exercise: ExerciseId, count: number): void {
     if (count % 10 === 0) this.play([[660, 0.1], [880, 0.1], [1320, 0.25]]);
-    else this.play([[880, 0.07], [1175, 0.13]]);
+    else if (exercise === 'squat') this.play([[880, 0.07], [1175, 0.13]]);
+    else this.play([[1319, 0.11]]);
   }
+  goal(): void { this.play([[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.4]]); }
   ready(): void { this.play([[523, 0.12], [659, 0.12], [784, 0.2]]); }
   rejected(): void { this.play([[260, 0.16]]); }
   lost(): void { this.play([[330, 0.15], [220, 0.25]]); }

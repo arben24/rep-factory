@@ -2,7 +2,7 @@
 
 Ein Incremental Game, das mit echten Fitnessübungen vor der Handykamera gesteuert wird.
 
-**Stand: Schritt 1 von 4**, eine Testseite mit Skelett, Kniebeugenzähler und FPS-Anzeige.
+**Stand: Schritt 2 von 4**, ein kleines Spiel auf dem Handy mit Kniebeugen und Hampelmännern, 5 Upgrades und Offline-Fortschritt.
 
 ## Datenschutz
 
@@ -27,10 +27,13 @@ Beim ersten Start werden die Modelle geladen (15 MB, mit Prüfsumme).
 |---|---|
 | `src/pose/` | Kamera und Posenerkennung, austauschbar über `PoseDetector` |
 | `src/counter/` | Kniewinkel, Kalibrierung und Zähler, ohne Browser testbar |
-| `src/ui/` | Skelett, Töne, Texte, Wake Lock |
-| `src/config.ts` | alle Schwellwerte |
+| `src/game/` | Spiellogik und Spielstand, ohne Browser testbar |
+| `src/ui/` | Spielansicht, Skelett, Töne, Texte, Wake Lock |
+| `src/config.ts` | alle Schwellwerte und Balancing-Zahlen |
 
-Die Spiellogik kommt in Schritt 2 als `src/game/` dazu.
+`GameView` braucht nur einen `GameSnapshot` (reines JSON). Damit kann später auch der Fernseher das Spiel anzeigen.
+
+Spieltempo über 12 Wochen simulieren: `PACING=1 npx vitest run tests/game.test.ts`
 
 ## Veröffentlichen
 
@@ -40,4 +43,4 @@ Für einen eigenen Webserver genügt es, den Inhalt von `dist/` zu kopieren. HTT
 
 ## Eigene Aufnahmen als Tests
 
-Aufnahmen der Testseite nach `recordings/` legen, dann prüft `npm test` sie mit. Git ignoriert den Ordner.
+Aufnahmen entstehen im Training unter **Diagnose → Aufnehmen**. Die Dateien nach `recordings/` legen, dann prüft `npm test` sie mit. Git ignoriert den Ordner.

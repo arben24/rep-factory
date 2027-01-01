@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { JumpingJackCounter } from '../src/counter/jumpingJack';
 import { SquatCounter } from '../src/counter/squat';
 import { PoseRecorder, readRecording } from '../src/pose/recording';
 import type { PoseRecording } from '../src/pose/recording';
@@ -9,23 +10,30 @@ import { bodyFrame } from './helpers/synthetic';
 const fixture = (name: string): PoseRecording =>
   JSON.parse(gunzipSync(readFileSync(new URL(`./fixtures/${name}.json.gz`, import.meta.url))).toString());
 
-/** Zählt die Kniebeugen und nutzt dabei nur jedes n-te Bild. */
-function countSquats(recording: PoseRecording, every = 1): number {
-  const counter = new SquatCounter();
+/** Zählt beide Übungen und nutzt dabei nur jedes n-te Bild. */
+function count(recording: PoseRecording, every = 1): { squat: number; jumpingJack: number } {
+  const squat = new SquatCounter();
+  const jack = new JumpingJackCounter();
   readRecording(recording).forEach((frame, i) => {
-    if (i % every === 0) counter.update(frame);
+    if (i % every !== 0) return;
+    squat.update(frame);
+    jack.update(frame);
   });
-  return counter.status.count;
+  return { squat: squat.status.count, jumpingJack: jack.status.count };
 }
 
 describe('Aufnahmen echter Personen', () => {
   it.each([1, 2, 3])('zählt alle Kniebeugen, auch nur mit jedem %i. Bild', (every) => {
     const recording = fixture('squat');
-    expect(countSquats(recording, every)).toBe(recording.expectedReps);
+    expect(count(recording, every)).toEqual({ squat: recording.expectedReps, jumpingJack: 0 });
   });
 
-  it('zählt bei Hampelmännern keine Kniebeugen', () => {
-    expect(countSquats(fixture('jumping-jack'))).toBe(0);
+  it.each([
+    ['jumping-jack', 1], ['jumping-jack', 2],
+    ['jumping-jack-outdoor', 1], ['jumping-jack-outdoor', 2],
+  ])('zählt alle Hampelmänner: %s, jedes %i. Bild', (name, every) => {
+    const recording = fixture(name);
+    expect(count(recording, every)).toEqual({ squat: 0, jumpingJack: recording.expectedReps });
   });
 });
 
@@ -36,8 +44,12 @@ describe.skipIf(files.length === 0)('Eigene Aufnahmen', () => {
     const recording: PoseRecording = JSON.parse(readFileSync(new URL(file, own), 'utf8'));
     expect(recording.expectedReps, 'expectedReps fehlt').not.toBeNull();
     // Abnahmekriterium: höchstens 1 von 20 daneben, ohne Kniebeugen exakt 0.
-    const allowed = Math.floor(recording.expectedReps! / 20);
-    expect(Math.abs(countSquats(recording) - recording.expectedReps!)).toBeLessThanOrEqual(allowed);
+    const expected = recording.expectedReps!;
+    const counted = count(recording);
+    for (const id of ['squat', 'jumpingJack'] as const) {
+      const target = recording.exercise === id ? expected : 0;
+      expect(Math.abs(counted[id] - target), id).toBeLessThanOrEqual(Math.floor(target / 20));
+    }
   });
 });
 

@@ -1,6 +1,9 @@
 import type { PoseFrame } from '../pose/types';
 
-export type RejectReason = 'shallow' | 'too-fast' | 'too-slow' | 'moved' | 'asymmetric';
+/** Alle Übungen, die die App zählt. */
+export type ExerciseId = 'squat' | 'jumpingJack';
+
+export type RejectReason = 'shallow' | 'too-fast' | 'too-slow' | 'moved' | 'asymmetric' | 'arms-low';
 
 export type CounterEvent =
   | { type: 'rep'; count: number; durationMs: number; depth: number }

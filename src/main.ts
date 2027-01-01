@@ -432,7 +432,8 @@ voiceBox.addEventListener('change', () => {
 });
 const speechBox = el<HTMLInputElement>('speech');
 const speechStatus = el('speech-status');
-const SPEECH_HELP = 'Sag im Training „Training beenden“ und dann „Ja“. Lädt beim Einschalten einmalig 46 MB, am besten im WLAN.';
+const SPEECH_COMMANDS = 'Im Training hört das Spiel auf „Pause“, „Weiter“, „Wie viele noch?“ und „Training beenden“.';
+const SPEECH_HELP = `${SPEECH_COMMANDS} Lädt beim Einschalten einmalig 46 MB, am besten im WLAN.`;
 speechBox.checked = voiceControl.enabled;
 speechStatus.textContent = SPEECH_HELP;
 speechBox.addEventListener('change', async () => {
@@ -446,7 +447,7 @@ speechBox.addEventListener('change', async () => {
       speechStatus.textContent = `Sprachmodell wird geladen: ${Math.round(share * 100)} %`;
     });
     voiceControl.enabled = true;
-    speechStatus.textContent = 'Bereit. Sag im Training „Training beenden“ und dann „Ja“.';
+    speechStatus.textContent = `Bereit. ${SPEECH_COMMANDS}`;
   } catch (error) {
     speechBox.checked = false;
     speechStatus.textContent = error instanceof Error ? error.message : SPEECH_HELP;

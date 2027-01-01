@@ -104,6 +104,11 @@ export class WorkoutRun {
     return true;
   }
 
+  /** Nach einer Unterbrechung geht die Pause dort weiter, wo sie stand. */
+  delay(ms: number): void {
+    if (this.restUntil !== null) this.restUntil += ms;
+  }
+
   skip(t: number): void {
     if (this.restUntil !== null) this.restUntil = t;
   }

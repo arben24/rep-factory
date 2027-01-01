@@ -87,7 +87,7 @@
         <details>
           <summary>Einstellungen und Spielstand</summary>
           <label class="check"><input id="voice" type="checkbox" /> Ansagen vorlesen</label>
-          <label class="check"><input id="speech" type="checkbox" aria-describedby="speech-status" /> Sprachsteuerung (Test)</label>
+          <label class="check"><input id="speech" type="checkbox" aria-describedby="speech-status" /> Sprachsteuerung</label>
           <p id="speech-status" role="status"></p>
           <div class="row">
             <button id="export-button">Exportieren</button>
@@ -170,6 +170,11 @@
             <strong id="ask-title">Training beenden?</strong>
             <span>Sag „Ja“ oder „Nein“</span>
             <div><button id="ask-yes" class="primary">Ja</button><button id="ask-no">Nein</button></div>
+          </div>
+          <div id="paused" role="status" hidden>
+            <strong>Pause</strong>
+            <span>Gerade zählt nichts.<br />Sag „Weiter“</span>
+            <button id="resume-button" class="primary">Weiter</button>
           </div>
           <div id="hint" role="status"></div>
         </div>

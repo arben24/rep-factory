@@ -97,12 +97,17 @@ export class ExerciseTracker {
     return squat && !springing ? this.report(squat, 'squat', frame.t) : null;
   }
 
+  /** Vergisst halbe Bewegungen, zum Beispiel nach einer Pause. Gezähltes und Serien bleiben. */
+  interrupt(): void {
+    for (const counter of [this.squat, this.jumpingJack, this.pushup, this.plank]) counter.reset();
+    this.armsActiveAt = this.floorAt = this.jackOpenAt = -Infinity;
+  }
+
   reset(): void {
     this.calibration.reset();
-    for (const counter of [this.squat, this.jumpingJack, this.pushup, this.plank]) counter.reset();
+    this.interrupt();
     this.sets.reset();
     this.counts = { squat: 0, jumpingJack: 0, kneePushup: 0, pushup: 0, plank: 0 };
-    this.armsActiveAt = this.floorAt = this.jackOpenAt = -Infinity;
     this.focus = this.expected ?? 'squat';
   }
 

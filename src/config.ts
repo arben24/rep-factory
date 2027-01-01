@@ -331,6 +331,8 @@ export const CONFIG = {
     chunkSamples: 3_200,
     /** So viele Stücke lang muss ein noch nicht endgültiges Ergebnis gleich bleiben. */
     stableChunks: 3,
+    /** „Pause“ und „Weiter“ sind kurz und kommen auch im Gespräch vor, da hört das Spiel länger hin. */
+    shortStableChunks: 5,
     /** So lange wartet das Spiel auf Ja oder Nein. */
     answerMs: 8_000,
     /** Nachhall nach einer eigenen Ansage. */

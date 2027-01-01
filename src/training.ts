@@ -3,7 +3,7 @@ import { ExerciseTracker } from './counter/tracker';
 import type { TrackerEvent } from './counter/tracker';
 import type { ExerciseId } from './counter/types';
 import { TempoMeter } from './counter/tempo';
-import { nextGoalText } from './ui/progressText';
+import { nextGoalText, remainingText } from './ui/progressText';
 import type { GameSnapshot, RepResult } from './game/game';
 import { machineOf } from './game/state';
 import type { Counts, RideId } from './game/state';
@@ -85,6 +85,8 @@ let host: TrainingHost | null = null;
 let workout: WorkoutRun | null = null;
 let ride: RideRun | null = null;
 let speech: VoiceSession | null = null;
+/** Seit wann das Training auf Zuruf ruht. Solange zählt nichts, und die Uhr im geführten Training steht. */
+let pausedAt: number | null = null;
 let stopAwake: (() => void) | null = null;
 let stream: MediaStream | null = null;
 /** Zählt Starts hoch, damit ein abgebrochener Start nicht später noch die Kamera öffnet. */
@@ -123,6 +125,10 @@ function switchModel(variant: ModelVariant, auto: boolean): void {
 function processFrame(frame: PoseFrame): void {
   recorder?.add(frame);
   worker.update(frame);
+  if (pausedAt !== null) {
+    renderHud(pausedAt);
+    return;
+  }
   tracker.expect(workout?.step?.exercise ?? (ride && !ride.finished ? ride.exercise : null));
   handle(tracker.update(frame), frame.t);
 
@@ -323,7 +329,8 @@ function renderHud(now: number): void {
   if (notice && now > notice.until) notice = null;
   let text = '';
   let bad = false;
-  if (!tracker.calibration.done) {
+  if (pausedAt !== null) text = '';
+  else if (!tracker.calibration.done) {
     text = tracker.calibration.issue ? CALIBRATION_TEXT[tracker.calibration.issue] : 'Gut so, kurz still stehen';
   } else if (problemShown && tracker.problem) {
     text = PROBLEM_TEXT[tracker.problem];
@@ -359,8 +366,47 @@ function startSpeech(): void {
   );
 }
 
+function setPaused(on: boolean): void {
+  const now = performance.now();
+  if (on === (pausedAt !== null)) return;
+  if (pausedAt !== null) workout?.delay(now - pausedAt);
+  pausedAt = on ? now : null;
+  // Eine halbe Wiederholung von vor der Pause soll danach nicht zählen.
+  tracker.interrupt();
+  problemSince = null;
+  problemShown = false;
+  notice = null;
+  el('paused').hidden = !on;
+  if (on) {
+    sounds.tick();
+    voice.say('Pause. Sag weiter, wenn du bereit bist.');
+  } else {
+    sounds.ready();
+    voice.say('Weiter geht es!');
+  }
+}
+
+/** „Weiter“ beendet die Pause auf Zuruf, sonst die Pause zwischen zwei Übungen. */
+function resume(): void {
+  if (pausedAt !== null) setPaused(false);
+  else workout?.skip(performance.now());
+}
+
+function sayRemaining(): void {
+  const s = host?.snapshot();
+  if (!s) return;
+  const answer = remainingText(s, current, workout, ride, pausedAt ?? performance.now());
+  banners.unshift(answer);
+  bannerUntil = 0;
+  voice.say(`${answer.title.replace(/!$/, '')}. ${answer.text}.`);
+}
+
 function onVoice(event: VoiceEvent): void {
+  if (event === 'pause') return setPaused(true);
+  if (event === 'resume') return resume();
+  if (event === 'count') return sayRemaining();
   el('ask').hidden = event !== 'ask';
+  el('paused').hidden = pausedAt === null || event === 'ask';
   if (event === 'ask') {
     sounds.ready();
     voice.say('Training beenden? Sag ja oder nein.');
@@ -369,6 +415,7 @@ function onVoice(event: VoiceEvent): void {
 }
 el('ask-yes').addEventListener('click', () => speech?.answer(true));
 el('ask-no').addEventListener('click', () => speech?.answer(false));
+el('resume-button').addEventListener('click', () => setPaused(false));
 
 function renderStats(now: number): void {
   if (now - lastStatsAt < 250) return;
@@ -445,6 +492,8 @@ function resetCounts(): void {
   banners = [];
   bannerUntil = 0;
   banner.hidden = true;
+  pausedAt = null;
+  el('paused').hidden = true;
   lastSet = 0;
   recordCelebrated = false;
 }
@@ -499,7 +548,8 @@ export function stopTraining(): Counts {
   video.srcObject = null;
   speech?.stop();
   speech = null;
-  el('mic').hidden = el('ask').hidden = true;
+  el('mic').hidden = el('ask').hidden = el('paused').hidden = true;
+  pausedAt = null;
   stopAwake?.();
   stopAwake = null;
   host = null;
@@ -541,7 +591,7 @@ function toggleRecording(): void {
 }
 
 el('reset-button').addEventListener('click', resetCounts);
-el('skip-button').addEventListener('click', () => workout?.skip(performance.now()));
+el('skip-button').addEventListener('click', resume);
 recordButton.addEventListener('click', toggleRecording);
 modelSelect.addEventListener('change', () => {
   const choice = modelSelect.value;

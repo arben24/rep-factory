@@ -1,6 +1,7 @@
 import './style.css';
 import { CONFIG } from './config';
 import { build, demolish, extend } from './game/city';
+import { passDays, swapRepair } from './game/care';
 import { refreshQuests, swapQuest } from './game/quests';
 import { addRep, buyUpgrade, finishWorkout, snapshot, tierOf } from './game/game';
 import { collectAchievements } from './game/achievements';
@@ -8,7 +9,7 @@ import type { Achievement } from './game/achievements';
 import { loadGame, parseSave, saveGame, serialize } from './game/save';
 import { newGame } from './game/state';
 import { MACHINE_IDS, machineOf, noMaterials } from './game/state';
-import type { GameState, MachineId, Quest } from './game/state';
+import type { Damage, GameState, MachineId, Quest } from './game/state';
 import { WORKOUTS, WorkoutRun, planSteps } from './game/workout';
 import type { WorkoutPlan } from './game/workout';
 import { sounds, startTraining, stopTraining } from './training';
@@ -20,6 +21,7 @@ import { FactoryView } from './ui/factoryView';
 import { formatNumber } from './ui/format';
 import { prepare } from './ui/scene/canvas';
 import { MATERIAL_TEXT, amountText, brickText, countText, machineName, projectName, rankName } from './ui/texts';
+import { CareBoard, buildingName, damageName, openRepairsText, powerText } from './ui/care';
 import { QuestBoard, giverOf, openQuestsText, rewardText } from './ui/quests';
 import { IntroView, introPending } from './ui/intro/introView';
 import { renderTrophies } from './ui/trophies';
@@ -45,7 +47,7 @@ let session = newSession();
 function newSession() {
   return {
     energy: 0, bonus: 0, bricks: 0, parts: noMaterials(), projects: [] as number[], rebuilt: [] as MachineId[],
-    quests: [] as Quest[], achievements: [] as Achievement[], records: new Map<string, string>(),
+    quests: [] as Quest[], repaired: [] as Damage[], achievements: [] as Achievement[], records: new Map<string, string>(),
   };
 }
 
@@ -77,7 +79,15 @@ const cityView = new CityView(el('city'), cityScene, {
   extend: (lot) => changeCity(() => extend(state, lot)),
   demolish: (lot) => changeCity(() => demolish(state, lot)),
   swapQuest: swap,
+  swapRepair: changeRepair,
 });
+const careBoard = new CareBoard(el('care'), changeRepair);
+function changeRepair(lot: number): boolean {
+  if (!swapRepair(state, lot)) return false;
+  save();
+  render();
+  return true;
+}
 const questBoard = new QuestBoard(el('quests'), swap);
 function swap(slot: number): boolean {
   if (!swapQuest(state, slot)) return false;
@@ -149,6 +159,7 @@ const host: TrainingHost = {
     session.energy += result.energy;
     session.bricks += result.bricks;
     session.quests.push(...result.quests);
+    session.repaired.push(...result.care.repaired);
     session.parts[machineOf(exercise)] += result.parts;
     if (result.rebuilt) session.rebuilt.push(result.rebuilt);
     if (result.projectDone !== null) session.projects.push(result.projectDone);
@@ -185,9 +196,11 @@ function announce(achievements: Achievement[]): void {
 }
 
 function render(): void {
-  if (refreshQuests(state, Date.now())) save();
+  const newDay = passDays(state, Date.now());
+  if (refreshQuests(state, Date.now()) || newDay) save();
   const s = snapshot(state, Date.now());
   view.render(s);
+  careBoard.render(s.city);
   questBoard.render(s.quests);
   const callers = s.quests.flatMap((q, slot) => (q.finishedOn === null ? [{ slot, exercise: q.exercise }] : []));
   cityScene.update(s.city, s.points >= s.dailyGoal, callers);
@@ -205,6 +218,7 @@ function render(): void {
 // --- Training auswählen und starten
 
 function renderPlans(): void {
+  el('plan-care').textContent = openRepairsText(state.care.damages);
   el('plan-quests').textContent = openQuestsText(state.quests);
   el<HTMLInputElement>(state.kneePushups ? 'variant-knees' : 'variant-full').checked = true;
   el('plans').replaceChildren(
@@ -264,6 +278,9 @@ function showSummary(counts: string): void {
   rows.push(['Hergestellt', parts.join(', ')]);
   if (session.bricks > 0) rows.push(['Für deine Stadt', brickText(session.bricks)]);
   if (session.bonus > 0) rows.push(['Training vollständig geschafft', `+${formatNumber(session.bonus)} Energie`]);
+  const { power, lots } = snapshot(state, Date.now()).city;
+  if (power.need > 0) rows.push(['Stadtbatterie geladen', powerText(power)]);
+  for (const damage of session.repaired) rows.push([`${buildingName(lots, damage.lot)}: ${damageName(damage)}`, 'Repariert']);
   for (const quest of session.quests) rows.push([`Auftrag von ${giverOf(quest).name}`, rewardText(quest)]);
   for (const index of session.projects) rows.push([projectName(index), 'Ab in die Stadt']);
   for (const id of new Set(session.rebuilt)) rows.push([machineName(id, tierOf(state, id)), 'Umgebaut']);

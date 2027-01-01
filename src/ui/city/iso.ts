@@ -22,6 +22,8 @@ export class Iso {
   oy = 0;
   /** Streckt alle Höhen, zum Beispiel während ein Haus wächst. */
   rise = 1;
+  /** false: Stromausfall, dann bleiben Fenster und Laternen dunkel. */
+  power = true;
   private night = 0;
   private readonly tones = new Map<string, string>();
 
@@ -33,8 +35,12 @@ export class Iso {
     this.night = night;
     this.tones.clear();
   }
-  get lightsOn(): boolean {
+  /** Ist es so dunkel, dass auch Autos mit Licht fahren? */
+  get dark(): boolean {
     return this.night > 0.35;
+  }
+  get lightsOn(): boolean {
+    return this.power && this.dark;
   }
 
   sx = (x: number, y: number): number => this.ox + (x - y) * this.scale;

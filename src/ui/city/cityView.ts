@@ -6,6 +6,7 @@ import { BUILDING_IDS, GIFT_IDS, isGift } from '../../game/state';
 import type { BuildingId, Quest } from '../../game/state';
 import { formatNumber } from '../format';
 import { prepare } from '../scene/canvas';
+import { battery, buildingName, powerText, repairCard } from '../care';
 import { questCard } from '../quests';
 import { BUILDING_TEXT, brickText, projectName, rankName } from '../texts';
 import { buildingHeight, drawBuilding } from './buildings';
@@ -18,6 +19,7 @@ export interface CityActions {
   extend(lot: number): boolean;
   demolish(lot: number): boolean;
   swapQuest(slot: number): boolean;
+  swapRepair(lot: number): boolean;
 }
 
 /** Geschenke, die noch aufgestellt werden können. */
@@ -80,7 +82,13 @@ export class CityView {
     this.quests = s.quests;
     this.root.querySelector('#city-rank')!.textContent = rankName(city.rank);
     this.root.querySelector('#city-residents')!.textContent = `${formatNumber(city.residents)} Bewohner`;
-    this.root.querySelector('#city-bricks')!.textContent = brickText(city.bricks);
+    const power = this.root.querySelector<HTMLElement>('#city-power')!;
+    power.hidden = city.power.need === 0;
+    power.setAttribute('aria-label', powerText(city.power));
+    power.replaceChildren(battery(city.power));
+    const [count, unit] = brickText(city.bricks).split(' ');
+    this.root.querySelector('#city-bricks strong')!.textContent = count!;
+    this.root.querySelector('#city-bricks span')!.textContent = unit!;
     this.renderPanel(city);
   }
 
@@ -211,12 +219,17 @@ export class CityView {
   private overview(city: CitySnapshot): void {
     const free = city.blocks.some((b) => [0, 1, 2, 3].some((i) => !city.lots[b * 4 + i]));
     const gift = waiting(city)[0];
-    const title = this.news || (gift ? `Geschenk zum Aufstellen: ${BUILDING_TEXT[gift].levels[0]}` : city.bricks === 0 ? 'Der nächste Baustein kommt beim Training'
+    const count = city.damages.length;
+    const title = this.news || (!city.power.on ? 'Stromausfall' : gift ? `Geschenk zum Aufstellen: ${BUILDING_TEXT[gift].levels[0]}` : city.bricks === 0 ? 'Der nächste Baustein kommt beim Training'
       : free ? 'Wo möchtest du bauen?' : 'Tippe auf ein Gebäude, um es auszubauen');
+    const calm = city.power.on && count === 0;
     const lines = [
+      city.power.on ? '' : 'Ohne Strom helfen die Bewohner nur halb so viel mit. Trainiere, und das Licht geht wieder an.',
+      count > 0 ? `${count === 1 ? 'Ein Gebäude ist beschädigt und hilft' : `${count} Gebäude sind beschädigt und helfen`} gerade nicht mit. Tippe auf den Schraubenschlüssel.` : '',
+      calm && city.power.need > 0 ? `${powerText(city.power)}.` : '',
       city.bricks === 0 ? `${CONFIG.game.city.pointsPerBrick / CONFIG.game.exercises.squat.points} Kniebeugen ergeben einen Baustein.` : '',
-      city.residents > 0 ? `Deine Bewohner helfen mit: ${bonusText(city)} mehr aus jeder Wiederholung.` : 'Bewohner helfen mit und machen jede Wiederholung wertvoller.',
-      city.nextRank !== null ? `Ab ${formatNumber(city.nextRank)} Bewohnern: ${rankName(city.rank + 1)}.` : '',
+      !calm ? '' : city.residents > 0 ? `Deine Bewohner helfen mit: ${bonusText(city)} mehr aus jeder Wiederholung.` : 'Bewohner helfen mit und machen jede Wiederholung wertvoller.',
+      calm && city.nextRank !== null ? `Ab ${formatNumber(city.nextRank)} Bewohnern: ${rankName(city.rank + 1)}.` : '',
     ].filter(Boolean);
     this.panel.replaceChildren(heading(title), paragraph(lines.join(' ')));
     if (canBuild(city) && free) this.panel.append(button('Freies Grundstück wählen', () => this.selectFree(), 'primary'));
@@ -248,6 +261,15 @@ export class CityView {
   }
 
   private details(city: CitySnapshot, lot: number): void {
+    const damage = city.damages.find((d) => d.lot === lot);
+    if (damage) {
+      this.panel.replaceChildren(
+        this.titleRow('Hier muss repariert werden'),
+        repairCard(damage, buildingName(city.lots, lot), () => this.actions.swapRepair(lot)),
+        paragraph('Mach die Übung im Training. Danach hilft das Gebäude wieder mit, und du kannst es auch wieder ausbauen.'),
+      );
+      return;
+    }
     const { type, level } = city.lots[lot]!;
     const names = BUILDING_TEXT[type].levels;
     const now = C.buildings[type].boost > 0 ? effectText(type, level) : `${formatNumber(lotResidents(city.lots, lot))} Bewohner`;

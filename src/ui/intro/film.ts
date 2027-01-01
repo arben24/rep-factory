@@ -41,6 +41,12 @@ const TOWN: ReadonlyArray<readonly [at: number, block: number, corner: number, t
   [6.5, 3, 3, 'park', 3], [6.9, 4, 0, 'house', 2], [7.2, 4, 1, 'tower', 3], [7.5, 5, 0, 'house', 3], [7.8, 5, 2, 'house', 1],
 ];
 
+/** Die ersten Häuser in der Szene zur Geschichte. */
+const FIRST: typeof TOWN = [
+  [8.4, 0, 0, 'house', 1], [8.9, 0, 1, 'house', 1], [9.4, 0, 3, 'park', 2], [9.8, 0, 2, 'cafe', 1], [10.2, 1, 0, 'house', 2],
+  [10.5, 1, 1, 'house', 1], [10.8, 2, 0, 'house', 3], [11.1, 2, 1, 'house', 1], [11.4, 1, 3, 'park', 1],
+];
+
 /** Zeichnet die Szenen des Einstiegsfilms mit den echten Maschinen und der echten Stadt. */
 export class Film {
   private readonly hall = new Hall(() => {});
@@ -61,7 +67,7 @@ export class Film {
     this.hall.reset();
     this.city = new CityScene();
     if (chapter === 'city') this.state.projectsDone = 2;
-    if (chapter === 'quests') {
+    if (chapter === 'quests' || chapter === 'care') {
       this.state.projectsDone = 2;
       for (const [, block, corner, type, level] of TOWN) if (block > 0 || corner !== 3) this.place(block, corner, type, level);
     }
@@ -71,6 +77,7 @@ export class Film {
     this.t += dt;
     const { t } = this;
     switch (this.chapter) {
+      case 'story': return this.story(ctx, w, h, dt);
       case 'motor': return this.workout(ctx, w, h, dt, 'squat', 2.6, 0.4);
       case 'camera': return this.camera(ctx, w, h, t);
       case 'exercises': {
@@ -110,6 +117,7 @@ export class Film {
         return;
       }
       case 'city': return this.town(ctx, w, h, dt);
+      case 'care': return this.care(ctx, w, h, dt);
       case 'quests': return this.quests(ctx, w, h, dt);
       case 'rest': return this.week(ctx, w, h, t);
     }
@@ -235,20 +243,84 @@ export class Film {
     this.city.grow(lot);
   }
 
-  private drawCity(ctx: Ctx, w: number, h: number, dt: number, callers: Caller[], zoom: number, festive = false): void {
+  private drawCity(ctx: Ctx, w: number, h: number, dt: number, callers: Caller[], zoom: number, festive = false, hour = NOON): void {
     this.city.update(snapshot(this.state, 0).city, festive, callers);
     const camera = this.city.fit(w, h);
     camera.scale *= zoom;
-    this.city.draw(ctx, w, h, dt, camera, NOON);
+    this.city.draw(ctx, w, h, dt, camera, hour);
+  }
+
+  /** Baut alles, was laut Plan bis jetzt stehen soll. */
+  private construct(plan: typeof TOWN): void {
+    while (this.built < plan.length && plan[this.built]![0] <= this.t) {
+      const [, block, corner, type, level] = plan[this.built]!;
+      this.place(block, corner, type, level);
+      this.built += 1;
+    }
+  }
+
+  private setPower(on: boolean): void {
+    this.state.care.day = '2027-01-01';
+    this.state.care.power = on ? 999 : 0;
+  }
+
+  /** Dunkle Insel, der erste Schritt in die Fabrik, dann geht über der neuen Stadt die Sonne auf. */
+  private story(ctx: Ctx, w: number, h: number, dt: number): void {
+    const { t } = this;
+    const [inside, outside] = [4, 7.8];
+    if (t >= inside && t < outside) {
+      this.workout(ctx, w, h, dt, 'squat', 2, 0.3);
+      // Mit jeder Bewegung wird es in der Halle heller.
+      ctx.fillStyle = `rgba(8, 12, 26, ${0.82 * (1 - ease(t, 5, 7))})`;
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      this.construct(FIRST);
+      // Kurz vor Sonnenaufgang bis zum Morgen.
+      this.drawCity(ctx, w, h, dt, [], t < inside ? 0.85 + t * 0.06 : 1.35, false, t < inside ? 0 : 5 + 2.5 * ease(t, outside, 10.5));
+    }
+    const cut = Math.min(Math.abs(t - inside), Math.abs(t - outside), t);
+    if (cut < 0.4) {
+      ctx.fillStyle = `rgba(8, 12, 26, ${1 - cut / 0.4})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+    tag(ctx, t < inside ? 'Die Insel liegt im Dunkeln' : t < outside ? 'Du bringst die Fabrik in Gang' : 'Eine neue Stadt entsteht', w / 2, h * 0.1, w, h);
+  }
+
+  /** Erst geht das Licht aus und durch Training wieder an, dann wird ein Haus repariert. */
+  private care(ctx: Ctx, w: number, h: number, dt: number): void {
+    const { t } = this;
+    const [out, back, broken, fixed] = [1.6, 4.4, 6.2, 10.2];
+    const goal = 8;
+    this.setPower(t < out || t >= back);
+    const done = Math.min(goal, Math.max(0, Math.floor((t - broken - 0.6) / 0.4)));
+    const lot = openBlocks(this.state.projectsDone)[0]! * 4 + 1;
+    const damaged = t >= broken && t < fixed;
+    this.state.care.damages = damaged ? [{ lot, exercise: 'squat', goal, done }] : [];
+    this.drawCity(ctx, w, h, dt, [], 1.25, t >= fixed, (22 + 9 * ease(t, back + 0.4, broken)) % 24);
+    // Wer trainiert, steht unten in der Ecke.
+    const working = (t > out + 0.8 && t < back + 0.6) || damaged;
+    const r = Math.min(w * 0.19, h * 0.24);
+    const [x, y] = [r * 1.15, h - r * 1.15];
+    disc(ctx, x, y, r, COLOR.amber);
+    disc(ctx, x, y, r * 0.94, COLOR.wallDark);
+    drawWorker(ctx, working ? poseOf('squat', wave(t, 0.8)) : idleFigure(t, false), x, y + r * 0.72, r * 1.45, 0.3);
+    const level = t < out ? 0.25 * (1 - t / out) : ease(t, out + 1, back + 1.4);
+    this.battery(ctx, w - r * 1.5, h - r * 0.95, r * 0.9, level, t >= out && t < back);
+    tag(ctx, t < out ? 'Die Batterie wird leer' : t < back ? 'Stromausfall!' : t < broken ? 'Training macht das Licht an' : damaged ? `Reparatur: ${done} / ${goal} Kniebeugen` : 'Repariert!', w / 2, h * 0.1, w, h);
+  }
+
+  private battery(ctx: Ctx, x: number, y: number, size: number, level: number, out: boolean): void {
+    const high = size * 0.5;
+    box(ctx, x - size * 0.06, y - high * 0.12, size * 1.28, high * 1.24, 'rgba(20, 23, 28, 0.88)', high * 0.25);
+    box(ctx, x + size, y + high * 0.28, size * 0.1, high * 0.44, '#c6cfda', 2);
+    box(ctx, x, y, size, high, out ? '#ff8a7a' : '#c6cfda', high * 0.16);
+    box(ctx, x + size * 0.04, y + size * 0.04, size * 0.92, high - size * 0.08, COLOR.wallDark, high * 0.1);
+    if (level > 0.02) box(ctx, x + size * 0.07, y + size * 0.07, size * 0.86 * level, high - size * 0.14, level > 0.4 ? COLOR.energy : COLOR.amber, high * 0.06);
   }
 
   private town(ctx: Ctx, w: number, h: number, dt: number): void {
     const { t } = this;
-    while (this.built < TOWN.length && TOWN[this.built]![0] <= t) {
-      const [, block, corner, type, level] = TOWN[this.built]!;
-      this.place(block, corner, type, level);
-      this.built += 1;
-    }
+    this.construct(TOWN);
     // Erst nah dran, zum Schluss der Blick auf die ganze Insel mit Zug und Feldern.
     this.drawCity(ctx, w, h, dt, [], 1.5 - 0.95 * ease(t, 5, 10.5));
     tag(ctx, t < 5 ? '1 Baustein = 1 neues Haus' : 'Deine Stadt wächst', w / 2, h * 0.1, w, h);

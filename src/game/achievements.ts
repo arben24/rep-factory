@@ -88,6 +88,11 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     ['quest-10', 'Auf dich ist Verlass', '10 Aufträge erledigt', 10],
     ['quest-50', 'Ehrenbürger', '50 Aufträge erledigt', 50],
   ]),
+  ...make('city', (s) => s.care.repaired, [
+    ['repair-1', 'Schnelle Hilfe', 'Den ersten Schaden repariert', 1],
+    ['repair-25', 'Stadtwerke', '25 Schäden repariert', 25],
+    ['repair-100', 'Unverzichtbar', '100 Schäden repariert', 100],
+  ]),
   ...make('city', residents, [
     ['city-village', 'Dorfplatz', '50 Bewohner in deiner Stadt', 50],
     ['city-small', 'Stadtrecht', '300 Bewohner in deiner Stadt', 300],

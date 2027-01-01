@@ -4,6 +4,7 @@ import type { MachineId, ProjectId } from '../../game/state';
 import { MATERIAL_COLOR } from '../scene/canvas';
 import type { Ctx } from '../scene/canvas';
 import { buildingHeight, drawBuilding, person, tree } from './buildings';
+import { drawDamage, drawWrench } from './damage';
 import { AREAS, MAX_PADS, cart, drawAirport, drawFields, drawPads, drawPlane, drawQuay, drawRails, drawRocket, drawSite, fleetItems, fleetOf } from './fleet';
 import type { Item } from './fleet';
 import { Iso, hash } from './iso';
@@ -17,6 +18,8 @@ const ISLAND = { from: -7.2, to: CITY_SIZE + 7.2, round: 6 } as const;
 const PAINT = ['#e0574b', '#5aa2f5', '#ffb224', '#f4f5f7', '#6ad08f', '#a78bf0', '#3a4552'] as const;
 const SPARKS = ['#ffb224', '#6ff0c2', '#5aa2f5', '#ff7a8a', '#f4f5f7'] as const;
 const GROW_S = 0.9;
+/** So dunkel wirkt die Stadt bei Stromausfall mindestens, auch am Tag. */
+const BLACKOUT = 0.5;
 
 /** Bewohner mit einem offenen Auftrag. slot ist der Platz in der Auftragsliste. */
 export interface Caller { slot: number; exercise: MachineId }
@@ -39,6 +42,8 @@ export class CityScene {
   private callers: Caller[] = [];
   /** Zuletzt gezeichnete Sprechblasen, zum Antippen. */
   private bubbles: Array<{ slot: number; x: number; y: number; r: number }> = [];
+  /** Marken über beschädigten Gebäuden, ebenfalls zum Antippen. */
+  private wrenches: Array<{ lot: number; x: number; y: number; r: number }> = [];
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /** festive: Heute ist das Tagesziel geschafft, dann gibt es Feuerwerk und Raketenstarts. */
@@ -82,6 +87,7 @@ export class CityScene {
       const index = Number(key);
       if (!open.has(blockOf(index))) continue;
       const { x, y } = lotCell(index);
+      const damage = city.damages.find((d) => d.lot === index);
       items.push({
         x: x + 0.5, y: y + 0.5, depth: x + y + 1,
         draw: (g, t) => {
@@ -91,6 +97,7 @@ export class CityScene {
           g.rise = k >= 1 ? 1 : 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2;
           drawBuilding(g, lot.type, lot.level, x, y, index * 13 + 5, t);
           g.rise = 1;
+          if (damage) drawDamage(g, damage, x, y, buildingHeight(lot.type, lot.level), t);
         },
       });
     }
@@ -123,10 +130,12 @@ export class CityScene {
     return this.g?.ground(px, py) ?? [0, 0];
   }
 
-  /** Getroffenes Grundstück. Hohe Häuser verdecken, was hinter ihnen liegt. */
+  /** Getroffenes Grundstück, auch über die Schadensmarke. Hohe Häuser verdecken, was hinter ihnen liegt. */
   lotUnder(px: number, py: number): number | null {
     const city = this.city;
     if (!city) return null;
+    const wrench = this.wrenches.find((b) => Math.hypot(px - b.x, py - b.y) < Math.max(18, b.r * 1.2));
+    if (wrench) return wrench.lot;
     const [x, y] = this.groundAt(px, py);
     for (let k = 4; k >= 0; k -= 0.25) {
       const lot = lotAt(x + k, y + k);
@@ -154,7 +163,8 @@ export class CityScene {
     }
     const t = this.time + 40;
     const g = this.place(ctx, w, h, camera);
-    g.setNight(Math.round(nightAt(hour) * 20) / 20);
+    g.power = city.power.on;
+    g.setNight(Math.max(Math.round(nightAt(hour) * 20) / 20, g.power ? 0 : BLACKOUT));
 
     this.drawSea(g, w, h, t);
     this.drawIsland(g);
@@ -184,7 +194,7 @@ export class CityScene {
           if (m.kind === 'person') return person(g, m.x, m.y, color, Math.abs(Math.sin(t * 7 + m.seed)) * 0.015);
           cart(g, m.x, m.y, dx, 0.44, 0.22, 0.04, 0.16, color);
           cart(g, m.x, m.y, dx, 0.24, 0.19, 0.16, 0.25, '#5d7f9c', color);
-          if (g.lightsOn) {
+          if (g.dark) {
             const [fx, fy] = [dx * 0.25, (m.to[1] - m.from[1]) * 0.25];
             g.lamp(m.x + fx, m.y + fy, 0.1, 0.05, '#fff3b8');
             g.lamp(m.x - fx, m.y - fy, 0.1, 0.035, '#ff5a4a');
@@ -200,8 +210,10 @@ export class CityScene {
     const planes = Math.min(fleet.plane, 3);
     for (let n = 0; n < planes; n++) drawPlane(g, t, n, planes);
     // Beim Bauen stören die Sprechblasen nur.
-    if (selected === null) this.drawCallers(g, city, t);
-    else this.bubbles = [];
+    if (selected === null) {
+      this.drawWrenches(g, city, t);
+      this.drawCallers(g, city, t);
+    } else this.bubbles = this.wrenches = [];
     if (this.festive && !this.calm) this.drawFireworks(ctx, w, h, t);
   }
 
@@ -292,6 +304,17 @@ export class CityScene {
       ctx.arc(sx, sy + r * 0.42, r * 0.16, 0, Math.PI * 2);
       ctx.fill();
       return { slot, x: sx, y: sy, r };
+    });
+  }
+
+  private drawWrenches(g: Iso, city: CitySnapshot, t: number): void {
+    this.wrenches = city.damages.map(({ lot }) => {
+      const { x, y } = lotCell(lot);
+      const { type, level } = city.lots[lot]!;
+      const r = Math.min(16, Math.max(9, g.scale * 0.36));
+      const [sx, sy] = [g.sx(x + 0.5, y + 0.5), g.sy(x + 0.5, y + 0.5, buildingHeight(type, level)) - r * 1.6 - Math.abs(Math.sin(t * 2 + lot)) * r * 0.25];
+      drawWrench(g.ctx, sx, sy, r);
+      return { lot, x: sx, y: sy, r };
     });
   }
 

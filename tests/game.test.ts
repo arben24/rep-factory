@@ -4,11 +4,12 @@ import { TempoMeter } from '../src/counter/tempo';
 import type { ExerciseId } from '../src/counter/types';
 import { ACHIEVEMENTS } from '../src/game/achievements';
 import { dayKey, endOfDay, weekDays } from '../src/game/calendar';
-import { bricks, build, extend, openBlocks, residents } from '../src/game/city';
+import { bricks, build, dailyNeed, extend, openBlocks, residents } from '../src/game/city';
 import {
   addRep, buyUpgrade, finishWorkout, goalsThisWeek, isRestDay, nextTier, permanentBonus, projectAt, projectNeeds,
   repYield, snapshot, tierOf, trainingBonus, upgradeCost,
 } from '../src/game/game';
+import { passDays } from '../src/game/care';
 import { refreshQuests } from '../src/game/quests';
 import { loadGame, parseSave, saveGame, serialize } from '../src/game/save';
 import { newGame, noCounts } from '../src/game/state';
@@ -269,8 +270,13 @@ describe('Spieltempo über 16 Wochen', () => {
     const bought: number[] = [];
     const town: number[] = [];
     const left: number[] = [];
+    const needs: number[] = [];
+    const damages: number[] = [];
     for (let n = 0; n < 48; n++) {
       const t = MONDAY + (Math.floor(n / 3) * 7 + (n % 3) * 2) * DAY;
+      passDays(s, t);
+      needs.push(dailyNeed(s));
+      damages.push(s.care.damages.length);
       refreshQuests(s, t);
       const week = strengthGrows ? Math.floor(n / 3) + 1 : 1;
       const session = [
@@ -297,7 +303,7 @@ describe('Spieltempo über 16 Wochen', () => {
       town.push(residents(s));
       left.push(bricks(s));
     }
-    if (process.env.PACING) console.log('PACING', strengthGrows, 'fertig in Einheit', finished.join(','), '| Ausbau', bought.join(','), '|', JSON.stringify(s.levels), JSON.stringify(s.built), '| Bewohner', town.join(','), '| Bausteine übrig', left.join(','), '| Aufträge', s.questsDone, 'Geschenke', JSON.stringify(s.gifts));
+    if (process.env.PACING) console.log('PACING', strengthGrows, 'fertig in Einheit', finished.join(','), '| Ausbau', bought.join(','), '|', JSON.stringify(s.levels), JSON.stringify(s.built), '| Bewohner', town.join(','), '| Bausteine übrig', left.join(','), '| Aufträge', s.questsDone, 'Geschenke', JSON.stringify(s.gifts), '| Strom/Tag', needs.join(','), '| Schäden vor Einheit', damages.join(','), '| repariert', s.care.repaired);
     return { finished, bought, town };
   };
   it.each([true, false])('Projekte werden stetig fertig (Kraft wächst: %s)', (grows) => {

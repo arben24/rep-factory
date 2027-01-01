@@ -249,7 +249,7 @@ export function drawPlane(g: Iso, t: number, n: number, count: number): void {
   for (let i = 0; i < 5; i++) g.ball(x - 0.7 + i * 0.3, y + 0.15, h + 0.18, 0.035, '#4c6a86');
   g.face([[x - 0.15, y + 0.1, h + 0.08], [x + 0.3, y + 0.1, h + 0.08], [x - 0.25, y + 1.3, h + 0.14], [x - 0.5, y + 1.3, h + 0.14]], '#dfe6ec');
   g.face([[x - 1, y, h + 0.28], [x - 0.55, y, h + 0.28], [x - 0.95, y, h + 0.8], [x - 1.15, y, h + 0.8]], paint);
-  if (g.lightsOn && Math.sin(t * 6) > 0.2) g.lamp(x - 0.4, y + 1.3, h + 0.15, 0.06, '#ff5a4a');
+  if (g.dark && Math.sin(t * 6) > 0.2) g.lamp(x - 0.4, y + 1.3, h + 0.15, 0.06, '#ff5a4a');
 }
 
 // --- Raumhafen

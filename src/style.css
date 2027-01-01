@@ -99,6 +99,28 @@ input[type='checkbox'], input[type='radio'] { display: inline-block; width: 1.3r
 #plan-quests { margin: 0 0 0.8rem; color: #6ff0c2; font-size: 0.95rem; }
 #plan-quests:empty { display: none; }
 
+/* Erhalt der Stadt */
+#care > div { display: grid; gap: 0.6rem; }
+.care-power, .repair { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.7rem; border-radius: 10px; background: var(--panel); }
+.repair { border-left: 4px solid #ff8a3c; }
+.care-power.out { border-left: 4px solid var(--bad); }
+.care-power .head { display: flex; align-items: center; gap: 0.7rem; font-size: 1.1rem; }
+.care-power p, .repair p { margin: 0; color: #c6cfda; font-size: 0.92rem; line-height: 1.35; }
+#care .repair p { display: none; }
+.repair .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.repair .swap { flex: none; min-height: 2.5rem; font-size: 0.9rem; }
+.repair strong { font-size: 1.1rem; }
+.repair .gate { flex-wrap: nowrap; }
+.repair .gate > :first-child { flex-basis: auto; }
+#city-panel .repair { margin-top: 0.6rem; padding: 0 0 0 0.7rem; }
+.battery { position: relative; flex: none; display: inline-block; width: 2.6rem; height: 1.25rem; margin-right: 4px; padding: 2px; border: 2px solid #c6cfda; border-radius: 5px; }
+.battery::after { content: ''; position: absolute; inset: 25% -6px 25% auto; width: 4px; border-radius: 0 2px 2px 0; background: #c6cfda; }
+.battery i { display: block; height: 100%; border-radius: 2px; background: #6ff0c2; }
+.battery.low i { background: var(--accent); }
+.battery.empty, .battery.empty::after { border-color: var(--bad); }
+#plan-care { margin: 0 0 0.3rem; color: #ffa366; font-size: 0.95rem; }
+#plan-care:empty { display: none; }
+
 /* Stadt */
 #town { margin: 1rem 0.6rem 0; border: 4px solid #46515f; border-radius: 10px; overflow: hidden; background: var(--panel); }
 #town-canvas { display: block; width: 100%; height: 14rem; cursor: pointer; }
@@ -112,9 +134,13 @@ input[type='checkbox'], input[type='radio'] { display: inline-block; width: 1.3r
   position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem; pointer-events: none; white-space: nowrap;
 }
 #city-top > * { padding: 0.35rem 0.7rem; border: 0; border-radius: 10px; background: rgb(20 23 28 / 0.86); pointer-events: auto; }
-#city-top div { display: grid; margin-right: auto; }
+#city-top div { display: grid; }
+#city-top div + div { margin-left: auto; text-align: center; }
+#city-top strong { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+#city-top div + div strong { justify-content: center; }
 #city-top strong { line-height: 1.2; }
-#city-top span { color: #c6cfda; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+#city-top div > span { color: #c6cfda; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+#city-power .battery { display: block; width: 2.1rem; height: 1rem; }
 #city-bricks { color: var(--accent); font-variant-numeric: tabular-nums; }
 #city-panel {
   max-height: 46dvh; overflow: auto; padding: 0.8rem 0.9rem calc(0.8rem + env(safe-area-inset-bottom));

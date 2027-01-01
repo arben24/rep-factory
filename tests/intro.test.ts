@@ -35,7 +35,7 @@ describe('Ablauf des Einstiegsfilms', () => {
 });
 
 describe('Inhalt', () => {
-  it('ist kurz genug für einen Einstieg', () => expect(FILM_SECONDS).toBeLessThan(100));
+  it('ist kurz genug für einen Einstieg', () => expect(FILM_SECONDS).toBeLessThan(120));
   it.each(CHAPTERS.map((c) => [c.title, c] as const))('Untertitel bleibt lange genug stehen: %s', (_title, c) => {
     // Gemütliches Lesen: rund 17 Zeichen pro Sekunde.
     expect(c.caption.length / c.seconds).toBeLessThan(17);

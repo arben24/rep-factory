@@ -27,6 +27,10 @@
           <button id="city-button">Zur Stadt</button>
         </div>
       </section>
+      <section id="care" class="block" hidden>
+        <h2></h2>
+        <div></div>
+      </section>
       <section class="block">
         <h2>Aufträge aus der Stadt</h2>
         <div id="quests"></div>
@@ -64,9 +68,11 @@
           <p>Jedes fertige Fahrzeug fährt danach in deiner Stadt, erschließt neues Land und bringt ein neues Gebäude mit.</p>
           <p>Trainingspunkte werden zu Bausteinen: 10 Kniebeugen ergeben einen. Damit baust du die Stadt. Ihre Bewohner machen jede Wiederholung dauerhaft wertvoller. Abreißen gibt alle Bausteine zurück.</p>
           <p>Deine Bewohner haben Aufträge für dich. Manche bringen Bausteine extra, andere ein Geschenk, das du kostenlos in die Stadt stellst. Aufträge laufen nie ab. Für einen erledigten kommt am nächsten Tag ein neuer.</p>
+          <p>Deine Stadt braucht dich regelmäßig: Jeden Tag verbraucht sie Strom, und ab und zu geht etwas kaputt. Jede Übung lädt die Stadtbatterie, Plank am schnellsten. Voll reicht sie drei Tage. Schäden reparierst du mit der angezeigten Übung. Je größer die Stadt, desto mehr Strom und Reparaturen braucht sie.</p>
+          <p>Ohne Strom helfen die Bewohner nur halb so viel mit, und beschädigte Gebäude gar nicht. Zerstört wird nie etwas, und es sammeln sich höchstens vier Schäden an.</p>
           <p>Gleichmäßiger Rhythmus bringt das Schwungrad auf Touren und bis zu doppelt so viele Teile. Ideal sind etwa 3 Sekunden pro Kniebeuge oder Liegestütz und gut 1 Sekunde pro Hampelmann. Noch schneller bringt nichts extra, also lieber sauber.</p>
           <p>Bei 100 Punkten ist das Tagesziel erreicht, danach sinkt der Bonus. Eine Kniebeuge zählt 2 Punkte, ein Hampelmann 1, ein Liegestütz 3 bis 4, zwei Sekunden Plank 1.</p>
-          <p>Der Tag danach ist Ruhetag mit halbem Bonus. Drei Tagesziele in einer Woche bringen einen Stern mit dauerhaft 5 % mehr aus jeder Wiederholung. Verpasste Tage kosten nichts.</p>
+          <p>Der Tag danach ist Ruhetag mit halbem Bonus. Drei Tagesziele in einer Woche bringen einen Stern mit dauerhaft 5 % mehr aus jeder Wiederholung. Nach einer längeren Pause brauchst du nur das Licht wieder anzumachen und ein paar Schäden zu reparieren.</p>
         </details>
         <details>
           <summary>Einstellungen und Spielstand</summary>
@@ -126,8 +132,8 @@
       <canvas id="city-canvas" role="img" aria-label="Deine Stadt von oben"></canvas>
       <header id="city-top">
         <button id="city-back">Zurück</button>
-        <div><strong id="city-rank"></strong><span id="city-residents"></span></div>
-        <b id="city-bricks"></b>
+        <div><strong><span id="city-rank"></span> <span id="city-power" role="img"></span></strong><span id="city-residents"></span></div>
+        <div id="city-bricks"><strong></strong><span></span></div>
       </header>
       <section id="city-panel" aria-live="polite"></section>
     </main>
@@ -183,6 +189,7 @@
 
     <dialog id="plan-dialog">
       <h2 tabindex="-1" autofocus>Training</h2>
+      <p id="plan-care"></p>
       <p id="plan-quests"></p>
       <fieldset>
         <legend>Liegestütze</legend>

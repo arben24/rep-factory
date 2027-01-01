@@ -3,6 +3,8 @@ import type { ExerciseId } from '../counter/types';
 import { collectAchievements } from './achievements';
 import type { Achievement } from './achievements';
 import { dayKey, weekDays } from './calendar';
+import { advanceCare } from './care';
+import type { CareResult } from './care';
 import { bricksEarned, cityBonus, citySnapshot } from './city';
 import type { CitySnapshot } from './city';
 import { pointsOfDay } from './points';
@@ -106,6 +108,7 @@ export interface RepResult {
   bricks: number;
   /** Eben erledigte Aufträge. */
   quests: Quest[];
+  care: CareResult;
   achievements: Achievement[];
 }
 
@@ -136,6 +139,7 @@ export function addRep(s: GameState, exercise: ExerciseId, now: number, amount =
   if (record) s.records[exercise] = set;
   const rebuilt = tierOf(s, machine) > tier ? machine : null;
 
+  const care = advanceCare(s, exercise, amount);
   const quests = advanceQuests(s, exercise, now, amount, set, tempo);
   const goalReached = before < G.dailyGoal && pointsOn(s, today) >= G.dailyGoal;
   if (goalReached && !isRestDay(s, now)) s.lastGoalDay = today;
@@ -148,7 +152,7 @@ export function addRep(s: GameState, exercise: ExerciseId, now: number, amount =
   return {
     parts, energy, goalReached, starEarned, record, rebuilt, projectDone,
     bricks: bricksEarned(s) - bricksBefore + quests.reduce((sum, q) => sum + questBricks(q), 0),
-    quests: quests.map((q) => ({ ...q })), achievements: collectAchievements(s),
+    quests: quests.map((q) => ({ ...q })), care, achievements: collectAchievements(s),
   };
 }
 

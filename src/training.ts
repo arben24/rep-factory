@@ -24,6 +24,7 @@ import { WorkerPose } from './ui/scene/worker';
 import { drawSkeleton } from './ui/skeleton';
 import { Sounds } from './ui/sounds';
 import { CALIBRATION_TEXT, PHASE_TEXT, PROBLEM_TEXT, REJECT_TEXT, amountText, brickText, countText, exerciseName, machineName, projectName } from './ui/texts';
+import { buildingName, damageName, liveRepairText } from './ui/care';
 import { giverOf, liveQuestText, rewardText } from './ui/quests';
 import { voice } from './ui/voice';
 import { keepScreenAwake } from './ui/wakeLock';
@@ -196,6 +197,17 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
     banners.unshift({ title: 'Auftrag erledigt!', text: `${giverOf(quest).name} sagt danke: ${rewardText(quest)}` });
     voice.say(`Auftrag erledigt. ${giverOf(quest).name} sagt danke!`);
   }
+  for (const damage of result.care.repaired) {
+    loud = 'unlock';
+    const building = buildingName(host!.snapshot().city.lots, damage.lot);
+    banners.unshift({ title: 'Repariert!', text: `${building}: ${damageName(damage)} behoben` });
+    voice.say(`Repariert: ${building}`);
+  }
+  if (result.care.lightsOn) {
+    loud = 'unlock';
+    banners.unshift({ title: 'Das Licht ist wieder an!', text: 'Deine Stadt hat wieder Strom. Lade die Batterie weiter auf' });
+    voice.say('Das Licht ist wieder an!');
+  }
   if (result.projectDone !== null) {
     loud = 'unlock';
     const name = projectName(result.projectDone);
@@ -259,7 +271,9 @@ function renderHud(now: number): void {
     setText(el('target'), lastSet > 0 ? nextGoalText(s, current, lastSet) : '');
   }
   const running = workout ? (resting === null ? step?.exercise : undefined) : lastSet > 0 ? current : undefined;
-  setText(el('quest'), running ? liveQuestText(s.quests, running, tracker.sets.current(running, now)) : '');
+  setText(el('quest'), running ? [liveRepairText(s.city.damages, running), liveQuestText(s.quests, running, tracker.sets.current(running, now))]
+    // Umbrechen nur zwischen den beiden Angaben.
+    .filter(Boolean).map((part) => part.replaceAll(' ', '\u00a0')).join(' · ') : '');
   countView.classList.toggle('long', countView.textContent!.length > 3);
   // Zum Einrichten ist das Kamerabild groß, danach gehört der Platz der Fabrik.
   const large = !tracker.calibration.done || problemShown;

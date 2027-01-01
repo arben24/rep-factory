@@ -221,6 +221,36 @@ export const CONFIG = {
         statue: { residents: [], boost: 0.6, projects: 0 },
       },
     },
+    /**
+     * Erhalt der Stadt. Je größer sie ist, desto mehr Hilfe braucht sie, aber immer nach oben begrenzt:
+     * Drei normale Einheiten pro Woche reichen auch für eine Metropole.
+     */
+    care: {
+      /** Ab so vielen Gebäuden braucht die Stadt Strom bzw. geht etwas kaputt. */
+      powerFrom: 4,
+      damageFrom: 6,
+      /** Stromverbrauch pro Tag in Trainingspunkten: Grundlast plus Anteil der Wurzel der Bewohnerzahl. */
+      needBase: 4,
+      needPerRoot: 0.3,
+      needMax: 30,
+      /** So viele Tage reicht die volle Stadtbatterie. */
+      batteryDays: 3,
+      /** Plank lädt mehrfach, der Generator ist schließlich dafür da. */
+      plankCharge: 4,
+      /** Ohne Strom helfen die Bewohner nur noch so viel mit. */
+      darkBonus: 0.5,
+      /** Verschleiß pro Tag, wächst mit der Summe aller Gebäudestufen. */
+      wearBase: 0.3,
+      wearPerLevel: 0.006,
+      wearMax: 2,
+      /** Höchstzahl offener Schäden: einer, je so viele Gebäudestufen einer mehr. */
+      levelsPerOpen: 60,
+      maxOpen: 4,
+      /** Aufwand einer Reparatur: Anteil am Rekord, begrenzt auf [min, max], je Gebäudestufe mehr. */
+      repairShare: 0.4,
+      repair: { squat: [5, 15], jumpingJack: [8, 30], pushup: [2, 8], plank: [8, 40] },
+      levelExtra: 0.25,
+    },
     /** Aufträge der Bewohner. Der Umfang richtet sich nach dem eigenen Rekord am Stück. */
     quests: {
       /** Grundumfang: Anteil am Rekord, begrenzt auf [min, max]. Beim Plank Sekunden. */

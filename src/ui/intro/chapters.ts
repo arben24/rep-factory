@@ -1,6 +1,6 @@
 import { CONFIG } from '../../config';
 
-export type ChapterId = 'motor' | 'camera' | 'exercises' | 'tempo' | 'projects' | 'upgrades' | 'city' | 'quests' | 'rest';
+export type ChapterId = 'story' | 'motor' | 'camera' | 'exercises' | 'tempo' | 'projects' | 'upgrades' | 'city' | 'care' | 'quests' | 'rest';
 
 export interface Chapter {
   id: ChapterId;
@@ -17,6 +17,16 @@ const squatsPerBrick = game.city.pointsPerBrick / game.exercises.squat.points;
 const seconds = (ms: number) => (ms / 1000).toLocaleString('de-DE');
 
 export const CHAPTERS: readonly Chapter[] = [
+  {
+    id: 'story', seconds: 13, title: 'Eine Insel wartet auf dich',
+    caption: 'Hier stand einmal eine große Stadt. Dann ging das Licht aus, und die Fabrik blieb stehen. Jetzt übernimmst du. Mit deiner Kraft kommt das Licht zurück, und Haus für Haus entsteht eine neue Stadt.',
+    details: [
+      'Die Fabrik ist noch da, aber niemand treibt die Maschinen an. Das machst du, mit echten Übungen.',
+      'Aus deinem Training entstehen Fahrzeuge, Häuser und Parks.',
+      'Aus einer kleinen Siedlung wird mit der Zeit eine Metropole.',
+      'Die Bewohner verlassen sich auf dich. Sie brauchen Strom, und manchmal geht etwas kaputt.',
+    ],
+  },
   {
     id: 'motor', seconds: 8.5, title: 'Du bist der Motor',
     caption: 'Mach eine Übung vor dem Handy, und die Fabrik läuft. Jede Kniebeuge drückt die Presse herunter. Ohne dich steht alles still.',
@@ -86,6 +96,17 @@ export const CHAPTERS: readonly Chapter[] = [
     ],
   },
   {
+    id: 'care', seconds: 12, title: 'Halte die Stadt am Laufen',
+    caption: 'Deine Stadt verbraucht jeden Tag Strom, und manchmal geht etwas kaputt. Dein Training lädt die Batterie und repariert Häuser. Je größer die Stadt, desto mehr braucht sie dich.',
+    details: [
+      'Jede Übung lädt die Stadtbatterie, Plank am schnellsten.',
+      `Voll reicht sie ${game.care.batteryDays} Tage. Danach geht das Licht aus, bis du wieder trainierst.`,
+      'Der Schraubenschlüssel zeigt einen Schaden. Tippe darauf und sieh nach, welche Übung ihn behebt.',
+      'Ohne Strom helfen die Bewohner nur halb so viel mit, und beschädigte Gebäude gar nicht.',
+      'Zerstört wird nie etwas, auch nicht nach einer langen Pause.',
+    ],
+  },
+  {
     id: 'quests', seconds: 10, title: 'Hilf deinen Bewohnern',
     caption: 'Wer eine Sprechblase hat, hat einen Auftrag für dich. Als Dank gibt es Bausteine oder Geschenke, zum Beispiel einen Spielplatz.',
     details: [
@@ -97,7 +118,7 @@ export const CHAPTERS: readonly Chapter[] = [
   },
   {
     id: 'rest', seconds: 9.5, title: 'Pausen gehören dazu',
-    caption: 'Drei Tagesziele pro Woche bringen einen Stern. Ruhetage sind eingeplant, und verpasste Tage kosten dich nichts.',
+    caption: 'Drei Tagesziele pro Woche bringen einen Stern. Ruhetage sind eingeplant, und die volle Stadtbatterie hilft dir dabei.',
     details: [
       `Das Tagesziel sind ${game.dailyGoal} Punkte, zum Beispiel ${game.dailyGoal / game.exercises.squat.points} Kniebeugen oder gemischt. Das sind etwa 10 Minuten.`,
       'Danach sinkt der Bonus. Mehr ist erlaubt, aber nicht nötig.',

@@ -104,6 +104,19 @@ export function parseSave(text: string): GameState {
   });
   Object.assign(state, { questSerial, questsDone, questBricks });
   state.gifts = read(noGifts(), raw.gifts ?? {}, isCount, 'Geschenke');
+  if (raw.care !== undefined) {
+    const { care } = raw;
+    if (!isObject(care) || !Array.isArray(care.damages)) return fail('Erhalt');
+    const { day, power, wear, serial, repaired } = care;
+    if (!(day === null || isDay(day)) || !isAmount(power) || !isAmount(wear) || !isCount(serial) || !isCount(repaired)) return fail('Erhalt');
+    const damages = care.damages.map((d: unknown) => {
+      if (!isObject(d)) return fail('Schaden');
+      const exercise = MACHINE_IDS.find((id) => id === d.exercise);
+      if (!exercise || !isCount(d.lot) || !state.city[d.lot] || !isCount(d.goal) || d.goal < 1 || !isCount(d.done)) return fail('Schaden');
+      return { lot: d.lot, exercise, goal: d.goal, done: d.done };
+    });
+    state.care = { day, power, wear, damages, serial, repaired };
+  }
   return state;
 }
 

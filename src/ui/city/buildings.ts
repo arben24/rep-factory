@@ -322,7 +322,7 @@ const stage: Draw = (g, _level, x, y, seed, t) => {
   for (let i = 0; i < 2; i++) person(g, x + 0.36 + i * 0.26, y + 0.28, pick(SHIRTS, seed + i), -0.14 - Math.abs(Math.sin(t * 4 + i)) * 0.03);
   for (const px of [0.14, 0.86]) g.stroke([[x + px, y + 0.46, 0.14], [x + px, y + 0.46, 0.78]], 0.035, g.tone('#dfe6ea'));
   g.face([[x + 0.1, y + 0.06, 0.92], [x + 0.9, y + 0.06, 0.92], [x + 0.9, y + 0.5, 0.78], [x + 0.1, y + 0.5, 0.78]], '#e0574b');
-  for (let i = 0; i < 6; i++) g.lamp(x + 0.16 + i * 0.136, y + 0.5, 0.76, 0.035, Math.sin(t * 5 + i * 1.7) > 0 ? '#ffe27a' : '#ff8ab0');
+  for (let i = 0; i < 6; i++) g.lamp(x + 0.16 + i * 0.136, y + 0.5, 0.76, 0.035, !g.power ? g.tone('#7a5a5a') : Math.sin(t * 5 + i * 1.7) > 0 ? '#ffe27a' : '#ff8ab0');
   // Publikum
   for (let i = 0; i < 9; i++) person(g, x + 0.2 + (i % 5) * 0.15, y + 0.66 + Math.floor(i / 5) * 0.16, pick(SHIRTS, seed + i * 3), -Math.abs(Math.sin(t * 4 + i)) * 0.05);
 };

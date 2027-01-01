@@ -30,6 +30,22 @@ export interface Quest {
   finishedOn: string | null;
 }
 
+/** Schaden an einem Gebäude. Repariert wird mit einer bestimmten Übung. */
+export interface Damage { lot: number; exercise: MachineId; goal: number; done: number }
+/** Erhalt der Stadt. */
+export interface Care {
+  /** Bis zu diesem Tag ist alles abgerechnet. null: Die Stadt wurde noch nie versorgt. */
+  day: string | null;
+  /** Ladung der Stadtbatterie in Trainingspunkten. */
+  power: number;
+  /** Angesammelter Verschleiß. Bei 1 geht etwas kaputt. */
+  wear: number;
+  damages: Damage[];
+  serial: number;
+  repaired: number;
+}
+export const newCare = (): Care => ({ day: null, power: 0, wear: 0, damages: [], serial: 0, repaired: 0 });
+
 export type BuildingId = 'house' | 'park' | 'cafe' | 'farm' | 'market' | 'tower' | 'wheel' | 'stadium' | 'observatory' | GiftId;
 /** Gebäude, die Bausteine kosten. */
 export const BUILDING_IDS: readonly BuildingId[] = ['house', 'park', 'cafe', 'farm', 'market', 'tower', 'wheel', 'stadium', 'observatory'];
@@ -75,6 +91,7 @@ export interface GameState {
   questBricks: number;
   /** Alle je erhaltenen Geschenke, auch die schon aufgestellten. */
   gifts: Gifts;
+  care: Care;
 }
 
 export const newGame = (): GameState => ({
@@ -98,4 +115,5 @@ export const newGame = (): GameState => ({
   questsDone: 0,
   questBricks: 0,
   gifts: noGifts(),
+  care: newCare(),
 });

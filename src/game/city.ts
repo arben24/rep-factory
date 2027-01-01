@@ -1,7 +1,7 @@
 import { CONFIG } from '../config';
 import { pointsOfDay } from './points';
 import { GIFT_IDS, isGift, noGifts } from './state';
-import type { BuildingId, GameState, Gifts, Lot } from './state';
+import type { BuildingId, Damage, GameState, Gifts, Lot } from './state';
 
 const C = CONFIG.game.city;
 
@@ -78,20 +78,24 @@ export const isUnlocked = (s: Pick<GameState, 'projectsDone'>, id: BuildingId): 
 export function build(s: GameState, lot: number, id: BuildingId): boolean {
   if (s.city[lot] || !openBlocks(s.projectsDone).includes(blockOf(lot))) return false;
   if (isGift(id) ? giftsLeft(s)[id] === 0 : !isUnlocked(s, id) || bricks(s) < levelCost(1)) return false;
+  const connected = dailyNeed(s) > 0;
   s.city[lot] = { type: id, level: 1 };
+  // Der Anschluss ans Stromnetz beginnt mit voller Batterie.
+  if (!connected && dailyNeed(s) > 0) s.care.power = powerCapacity(s);
   return true;
 }
 
 export function extend(s: GameState, lot: number): boolean {
   const current = s.city[lot];
-  if (!current || current.level >= maxLevel(current.type) || bricks(s) < levelCost(current.level + 1)) return false;
+  if (!current || isDamaged(s, lot) || current.level >= maxLevel(current.type) || bricks(s) < levelCost(current.level + 1)) return false;
   s.city[lot] = { ...current, level: current.level + 1 };
   return true;
 }
 
 /** Abreißen gibt alle Bausteine und Geschenke zurück. Umplanen kostet also nichts. */
 export function demolish(s: GameState, lot: number): boolean {
-  if (!s.city[lot]) return false;
+  // Sonst ließe sich jede Reparatur durch Neubau umgehen.
+  if (!s.city[lot] || isDamaged(s, lot)) return false;
   delete s.city[lot];
   return true;
 }
@@ -118,8 +122,38 @@ export const cityResidents = (city: Lots): number =>
   Object.keys(city).reduce((sum, lot) => sum + lotResidents(city, Number(lot)), 0);
 export const residents = (s: GameState): number => cityResidents(s.city);
 
-/** Dauerhafter Faktor: Die Bewohner helfen mit. Wächst immer langsamer, damit dein Training das Wichtigste bleibt. */
-export const cityBonus = (s: GameState): number => 1 + Math.sqrt(residents(s)) * C.bonusPerRoot;
+/** Faktor: Die Bewohner helfen mit. Wächst immer langsamer, damit dein Training das Wichtigste bleibt. */
+export function cityBonus(s: GameState): number {
+  // Beschädigte Gebäude zählen nicht, und im Dunkeln hilft es sich schlecht.
+  const working = Object.fromEntries(Object.entries(s.city).filter(([lot]) => !isDamaged(s, Number(lot))));
+  return 1 + Math.sqrt(cityResidents(working)) * C.bonusPerRoot * (powered(s) ? 1 : CONFIG.game.care.darkBonus);
+}
+
+// --- Erhalt
+
+export const isDamaged = (s: GameState, lot: number): boolean => s.care.damages.some((d) => d.lot === lot);
+/** Größe der Stadt: Summe aller Gebäudestufen. */
+export const citySize = (s: GameState): number => Object.values(s.city).reduce((sum, b) => sum + b.level, 0);
+export const buildingCount = (s: GameState): number => Object.keys(s.city).length;
+
+/** Stromverbrauch pro Tag in Trainingspunkten. Wächst mit der Stadt bis zu einer Obergrenze. */
+export function dailyNeed(s: GameState): number {
+  const K = CONFIG.game.care;
+  if (buildingCount(s) < K.powerFrom) return 0;
+  return Math.min(K.needMax, Math.round(K.needBase + Math.sqrt(residents(s)) * K.needPerRoot));
+}
+export const powerCapacity = (s: GameState): number => dailyNeed(s) * CONFIG.game.care.batteryDays;
+export const powered = (s: GameState): boolean => s.care.day === null || dailyNeed(s) === 0 || s.care.power > 0;
+
+export interface PowerView {
+  on: boolean;
+  /** Ladung der Batterie, 0 bis 1. */
+  level: number;
+  /** So viele Tage reicht sie noch, aufgerundet. */
+  days: number;
+  /** Verbrauch pro Tag in Trainingspunkten, 0 solange die Stadt noch keinen Strom braucht. */
+  need: number;
+}
 
 /** Nummer des Ortstyps, von der Siedlung bis zur Metropole. */
 export const cityRank = (count: number): number => C.ranks.filter((from) => count >= from).length - 1;
@@ -135,6 +169,8 @@ export interface CitySnapshot {
   /** Bewohner für den nächsten Ortstyp, null am Ende. */
   nextRank: number | null;
   bonus: number;
+  power: PowerView;
+  damages: Damage[];
   /** Bestimmt, welche Fahrzeuge unterwegs und welche Gebäude frei sind. */
   projectsDone: number;
 }
@@ -142,8 +178,12 @@ export interface CitySnapshot {
 export function citySnapshot(s: GameState): CitySnapshot {
   const count = residents(s);
   const rank = cityRank(count);
+  const need = dailyNeed(s);
+  const level = need === 0 ? 1 : Math.min(1, s.care.power / powerCapacity(s));
   return {
     lots: { ...s.city }, blocks: openBlocks(s.projectsDone), bricks: bricks(s), gifts: giftsLeft(s), residents: count, rank,
-    nextRank: C.ranks[rank + 1] ?? null, bonus: cityBonus(s), projectsDone: s.projectsDone,
+    nextRank: C.ranks[rank + 1] ?? null, bonus: cityBonus(s),
+    power: { on: powered(s), level, days: need === 0 || s.care.power <= 0 ? 0 : Math.ceil(s.care.power / need - 1e-9), need },
+    damages: s.care.damages.map((d) => ({ ...d })), projectsDone: s.projectsDone,
   };
 }

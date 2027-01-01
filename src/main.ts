@@ -8,8 +8,9 @@ import { collectAchievements } from './game/achievements';
 import type { Achievement } from './game/achievements';
 import { loadGame, parseSave, saveGame, serialize } from './game/save';
 import { newGame } from './game/state';
-import { MACHINE_IDS, machineOf, noMaterials } from './game/state';
-import type { Damage, GameState, MachineId, Quest } from './game/state';
+import { MACHINE_IDS, RIDE_IDS, machineOf, noMaterials } from './game/state';
+import type { Damage, GameState, MachineId, Quest, RideId } from './game/state';
+import { RIDES, RideRun, finishRide, rideGoal, rideOpen, rideProject } from './game/ride';
 import { WORKOUTS, WorkoutRun, planSteps, rescueWorkout } from './game/workout';
 import type { WorkoutPlan, WorkoutStep } from './game/workout';
 import { sounds, startTraining, stopTraining } from './training';
@@ -20,7 +21,8 @@ import { CityView, bonusText, hourNow } from './ui/city/cityView';
 import { FactoryView } from './ui/factoryView';
 import { formatNumber } from './ui/format';
 import { prepare } from './ui/scene/canvas';
-import { MATERIAL_TEXT, amountText, brickText, countText, machineName, projectName, rankName } from './ui/texts';
+import { complete, drawProject } from './ui/scene/projects';
+import { MATERIAL_TEXT, RIDE_TEXT, amountText, brickText, countText, machineName, projectName, rankName } from './ui/texts';
 import { CareBoard, buildingName, damageName, openRepairsText, powerText } from './ui/care';
 import { QuestBoard, giverOf, openQuestsText, rewardText } from './ui/quests';
 import { IntroView, introPending } from './ui/intro/introView';
@@ -47,7 +49,7 @@ let session = newSession();
 function newSession() {
   return {
     energy: 0, bonus: 0, bricks: 0, parts: noMaterials(), projects: [] as number[], rebuilt: [] as MachineId[],
-    quests: [] as Quest[], repaired: [] as Damage[], achievements: [] as Achievement[], records: new Map<string, string>(),
+    quests: [] as Quest[], repaired: [] as Damage[], rides: [] as Array<{ id: RideId; bricks: number }>, achievements: [] as Achievement[], records: new Map<string, string>(),
   };
 }
 
@@ -174,6 +176,14 @@ const host: TrainingHost = {
     session.achievements.push(...result.achievements);
     save();
   },
+  rideDone(id) {
+    const { bricks, achievements } = finishRide(state, id, Date.now());
+    session.bricks += bricks;
+    session.rides.push({ id, bricks });
+    session.achievements.push(...achievements);
+    save();
+    return bricks;
+  },
 };
 
 function save(): void {
@@ -221,6 +231,7 @@ function renderPlans(): void {
   el('plan-care').textContent = openRepairsText(state.care.damages);
   el('plan-quests').textContent = openQuestsText(state.quests);
   el<HTMLInputElement>(state.kneePushups ? 'variant-knees' : 'variant-full').checked = true;
+  renderRides();
   const rescue = rescueWorkout(state);
   const choices: Array<{ plan: WorkoutPlan; steps: WorkoutStep[] }> = WORKOUTS.map((plan) => ({ plan, steps: planSteps(plan, state.records, state.kneePushups) }));
   el('plans').replaceChildren(
@@ -240,14 +251,39 @@ function renderPlans(): void {
   );
 }
 
-async function begin(choice: { plan: WorkoutPlan; steps: WorkoutStep[] } | null): Promise<void> {
+/** Fahrten mit den eigenen Fahrzeugen. Was noch nicht gebaut ist, steht als Ausblick da. */
+function renderRides(): void {
+  el('rides').replaceChildren(
+    ...RIDE_IDS.map((id) => {
+      const button = document.createElement('button');
+      const open = rideOpen(state, id);
+      button.type = 'button';
+      button.disabled = !open;
+      button.innerHTML = '<canvas aria-hidden="true"></canvas><b></b><span class="about"></span><span class="steps"></span>';
+      button.querySelector('b')!.textContent = RIDE_TEXT[id].name;
+      button.querySelector('.about')!.textContent = open ? RIDE_TEXT[id].text : `Kommt mit: ${projectName(rideProject(id))}`;
+      button.querySelector('.steps')!.textContent = open ? `etwa ${amountText(RIDES[id].exercise, rideGoal(state, id))}` : '';
+      button.addEventListener('click', () => {
+        const exercise = RIDES[id].exercise === 'pushup' && state.kneePushups ? 'kneePushup' : RIDES[id].exercise;
+        void begin(null, new RideRun(id, exercise, rideGoal(state, id)));
+      });
+      requestAnimationFrame(() => {
+        const view = prepare(button.querySelector('canvas')!);
+        if (view) drawProject(view.ctx, RIDES[id].project, view.w / 2 - view.h * 0.8, view.h - 2, view.h * 1.6, complete);
+      });
+      return button;
+    }),
+  );
+}
+
+async function begin(choice: { plan: WorkoutPlan; steps: WorkoutStep[] } | null, ride: RideRun | null = null): Promise<void> {
   planDialog.close();
   const button = el<HTMLButtonElement>('train-button');
   button.disabled = true;
   session = newSession();
   const workout = choice ? new WorkoutRun(choice.plan, choice.steps) : null;
   try {
-    if (await startTraining({ host, workout, kneePushups: state.kneePushups }, say)) {
+    if (await startTraining({ host, workout, ride, kneePushups: state.kneePushups }, say)) {
       say('');
       showTraining(true);
       history.pushState('training', '');
@@ -283,6 +319,7 @@ function showSummary(counts: string): void {
   const { power, lots } = snapshot(state, Date.now()).city;
   if (power.need > 0) rows.push(['Stadtbatterie geladen', powerText(power)]);
   for (const damage of session.repaired) rows.push([`${buildingName(lots, damage.lot)}: ${damageName(damage)}`, 'Repariert']);
+  for (const { id, bricks } of session.rides) rows.push([RIDE_TEXT[id].done, bricks > 0 ? `+${brickText(bricks)}` : 'Geschafft']);
   for (const quest of session.quests) rows.push([`Auftrag von ${giverOf(quest).name}`, rewardText(quest)]);
   for (const index of session.projects) rows.push([projectName(index), 'Ab in die Stadt']);
   for (const id of new Set(session.rebuilt)) rows.push([machineName(id, tierOf(state, id)), 'Umgebaut']);

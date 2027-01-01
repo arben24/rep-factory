@@ -3,7 +3,7 @@ import { EXERCISE_IDS } from '../counter/types';
 import { ACHIEVEMENTS } from './achievements';
 import { LOT_COUNT, maxLevel } from './city';
 import { QUEST_SLOTS } from './quests';
-import { BUILDING_IDS, GIFT_IDS, MACHINE_IDS, newGame, noCounts, noGifts, noMaterials } from './state';
+import { BUILDING_IDS, GIFT_IDS, MACHINE_IDS, newGame, noCounts, noGifts, noMaterials, noRides } from './state';
 import type { GameState } from './state';
 
 const KEY = 'repfactory-save';
@@ -116,6 +116,11 @@ export function parseSave(text: string): GameState {
       return { lot: d.lot, exercise, goal: d.goal, done: d.done };
     });
     state.care = { day, power, wear, damages, serial, repaired };
+  }
+  if (raw.rides !== undefined) {
+    const { rides } = raw;
+    if (!isObject(rides) || !(rides.lastDay === null || isDay(rides.lastDay))) return fail('Fahrten');
+    state.rides = { done: read(noRides(), rides.done, isCount, 'Fahrten'), lastDay: rides.lastDay };
   }
   return state;
 }

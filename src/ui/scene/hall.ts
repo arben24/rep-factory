@@ -1,13 +1,14 @@
 import { LM } from '../../pose/types';
 import { CONFIG } from '../../config';
 import type { ExerciseId } from '../../counter/types';
-import { projectAt, tempoFactor } from '../../game/game';
+import { projectAt } from '../../game/game';
 import type { GameSnapshot } from '../../game/game';
 import { MACHINE_IDS, machineOf, noMaterials } from '../../game/state';
 import type { MachineId, Materials } from '../../game/state';
 import { MATERIAL_TEXT } from '../texts';
-import { COLOR, MATERIAL_COLOR, box, disc, gear, line, tierColor } from './canvas';
+import { COLOR, MATERIAL_COLOR, box, disc, line, tierColor } from './canvas';
 import type { Ctx } from './canvas';
+import { Effects, FONT, drawFlywheel } from './effects';
 import { anchors, atRest, drawMachine, drawPart, outlet } from './machines';
 import type { Motion } from './machines';
 import { complete, drawProject } from './projects';
@@ -52,25 +53,32 @@ export interface Live {
   hour: number;
 }
 
-interface Spark { x: number; y: number; vx: number; vy: number; age: number; life: number; size: number; color: string; gravity: number }
-interface Float { text: string; age: number; big: boolean }
+/** Was die Trainingsansicht von ihrer Szene braucht: die Halle oder eine Fahrt durch die Stadt. */
+export interface Stage {
+  /** Eine gezählte Wiederholung mit ihrem Ertrag. */
+  rep(exercise: ExerciseId, text: string, strong: boolean): void;
+  /** Kurzer Hinweis nach den Teilen, zum Beispiel ein neuer Baustein. */
+  note(text: string): void;
+  projectDone(index: number): void;
+  confetti(): void;
+  reset(): void;
+  draw(ctx: Ctx, w: number, h: number, dt: number, s: GameSnapshot, live: Live): void;
+}
+
 interface Flying { id: MachineId; from: readonly [number, number]; age: number; spin: number }
 
-const CONFETTI = ['#ffb224', '#6ff0c2', '#5aa2f5', '#ff7a8a', '#f4f5f7'];
 const FLIGHT_S = 0.6;
 const SHOW_DONE_S = 3.2;
 const LEAVE_S = 1.4;
-const FONT = 'system-ui, Roboto, sans-serif';
 
 /** Trainingshalle: Der Körper treibt die Maschine an, ihre Teile fliegen ins Bauprojekt. */
-export class Hall {
+export class Hall implements Stage {
   private readonly motion: Motion = atRest();
   private machine: MachineId | null = null;
   /** Einfahrt einer neuen Maschine, 0 bis 1. */
   private arrival = 1;
   private pressed = false;
-  private sparks: Spark[] = [];
-  private floats: Float[] = [];
+  private readonly effects = new Effects();
   private flying: Flying[] = [];
   private shown: Materials | null = null;
   /** Fertiges Projekt, das noch gezeigt wird und dann losfährt. */
@@ -84,16 +92,15 @@ export class Hall {
 
   rep(exercise: ExerciseId, text: string, strong: boolean): void {
     const id = machineOf(exercise);
-    this.floats.push({ text, age: 0, big: strong });
+    this.effects.float(text, strong);
     if (id !== 'squat') this.motion.strike = 1;
     const from = this.toScreen(outlet(id, this.motion));
     this.flying.push({ id, from, age: 0, spin: Math.random() * 3 - 1.5 });
-    if (id !== 'plank') this.burst(strong ? 26 : 12, from[0], from[1], [MATERIAL_COLOR[id], '#fff2c9'], 240, 0.6);
+    if (id !== 'plank') this.effects.burst(strong ? 26 : 12, from[0], from[1], [MATERIAL_COLOR[id], '#fff2c9'], 240, 0.6);
   }
 
-  /** Kurzer Hinweis nach den Teilen, zum Beispiel ein neuer Baustein. */
   note(text: string): void {
-    this.floats.push({ text, age: -0.75, big: true });
+    this.effects.float(text, true, 0.75);
   }
 
   projectDone(index: number): void {
@@ -102,14 +109,13 @@ export class Hall {
   }
 
   confetti(): void {
-    for (const side of [0.15, 0.85]) this.burst(45, this.size.w * side, this.size.h * 0.35, CONFETTI, 380, 2.2);
+    this.effects.confetti(this.size.w, this.size.h);
   }
 
   reset(): void {
     Object.assign(this.motion, atRest());
     this.machine = this.shown = this.done = null;
-    this.sparks = [];
-    this.floats = [];
+    this.effects.reset();
     this.flying = [];
   }
 
@@ -187,7 +193,7 @@ export class Hall {
         this.pressed = true;
         m.strike = 1;
         const [x, y] = this.toScreen([0, -24]);
-        this.burst(8, x, y, ['#fff2c9', MATERIAL_COLOR.squat], 180, 0.4);
+        this.effects.burst(8, x, y, ['#fff2c9', MATERIAL_COLOR.squat], 180, 0.4);
         this.onStamp();
       } else if (live.drive < 0.5) this.pressed = false;
     }
@@ -274,7 +280,6 @@ export class Hall {
     });
   }
 
-  /** Das Schwungrad zeigt den Rhythmus: je schneller, desto mehr bringt jede Wiederholung. */
   private drawFlywheel(ctx: Ctx, live: Live, color: string): void {
     const { w, h } = this.size;
     const { floor } = this.layout;
@@ -282,44 +287,7 @@ export class Hall {
     const x = w * 0.86;
     const y = floor - r * 1.3;
     const k = this.motion.momentum;
-    gear(ctx, x, y, r, 12, this.motion.wheel, k > 0.05 ? color : COLOR.metalDeep, COLOR.wallDark);
-    ctx.lineCap = 'round';
-    for (const [share, tone] of [[1, COLOR.wallDark], [k, k >= CONFIG.tempo.fullSteam ? COLOR.energy : COLOR.amber]] as const) {
-      if (share < 0.02) continue;
-      ctx.beginPath();
-      ctx.arc(x, y, r * 1.38, Math.PI * 0.8, Math.PI * (0.8 + 1.4 * share));
-      ctx.lineWidth = r * 0.2;
-      ctx.strokeStyle = tone;
-      ctx.stroke();
-    }
-    const full = live.momentum >= CONFIG.tempo.fullSteam;
-    const factor = `× ${tempoFactor(k).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
-    this.label(ctx, factor, x, y - r * 1.85, Math.min(w * 0.075, h * 0.045), full ? COLOR.energy : '#f4f5f7');
-    this.label(ctx, full ? 'Volldampf!' : 'Schwung', x, y - r * 1.85 - Math.min(w * 0.075, h * 0.045), Math.min(w * 0.04, h * 0.024), full ? COLOR.energy : '#c6cfda');
-  }
-
-  private label(ctx: Ctx, text: string, x: number, y: number, size: number, color: string): void {
-    ctx.font = `800 ${Math.round(size)}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(3, size * 0.16);
-    ctx.strokeStyle = COLOR.wallDark;
-    ctx.strokeText(text, x, y);
-    ctx.fillStyle = color;
-    ctx.fillText(text, x, y);
-  }
-
-  private burst(count: number, x: number, y: number, colors: readonly string[], speed: number, life: number): void {
-    if (this.calm) return;
-    for (let i = 0; i < count && this.sparks.length < 160; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const v = speed * (0.35 + Math.random() * 0.65);
-      this.sparks.push({
-        x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.5, age: 0,
-        life: life * (0.6 + Math.random() * 0.4), size: 3 + Math.random() * 4, gravity: 520,
-        color: colors[Math.floor(Math.random() * colors.length)]!,
-      });
-    }
+    drawFlywheel(ctx, x, y, r, Math.min(w * 0.075, h * 0.045), k, this.motion.wheel, live.momentum >= CONFIG.tempo.fullSteam, color);
   }
 
   private drawEffects(ctx: Ctx, w: number, h: number, dt: number): void {
@@ -335,21 +303,6 @@ export class Hall {
       const y = f.from[1] + (shelf - machine * 0.3 - f.from[1]) * k - Math.sin(k * Math.PI) * h * 0.1;
       drawPart(ctx, f.id, x, y, Math.min(w, h) * 0.05, f.spin * k * 3);
     }
-    this.sparks = this.sparks.filter((p) => (p.age += dt) < p.life);
-    for (const p of this.sparks) {
-      p.vy += p.gravity * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      ctx.globalAlpha = Math.min(1, (1 - p.age / p.life) * 2);
-      box(ctx, p.x, p.y, p.size, p.size, p.color, 1);
-    }
-    this.floats = this.floats.filter((f) => (f.age += dt) < 1.1);
-    for (const f of this.floats) {
-      if (f.age < 0) continue;
-      const k = f.age / 1.1;
-      ctx.globalAlpha = 1 - k * k;
-      this.label(ctx, f.text, w * 0.36, shelf - machine * (0.62 + 0.45 * k), Math.min(w * 0.085, h * 0.055) * (f.big ? 1.2 : 1), f.big ? COLOR.amber : '#f4f5f7');
-    }
-    ctx.globalAlpha = 1;
+    this.effects.draw(ctx, dt, w * 0.36, shelf - machine * 0.62, machine * 0.45, Math.min(w * 0.085, h * 0.055));
   }
 }

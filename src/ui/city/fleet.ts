@@ -1,6 +1,7 @@
 import { CITY_SIZE } from '../../game/city';
 import { PROJECT_IDS } from '../../game/state';
-import type { ProjectId } from '../../game/state';
+import type { ProjectId, RideId } from '../../game/state';
+import { person } from './kit';
 import { hash } from './iso';
 import type { Iso } from './iso';
 import { submarine } from './sky';
@@ -23,6 +24,9 @@ export const AREAS = {
   rocket: [-5.6, 4, -2.3, 12.5],
 } as const satisfies Partial<Record<ProjectId, Area>>;
 
+/** Fahrzeug, das gerade von einer Übung bewegt wird. at ist der Anteil der Strecke, lift die Flughöhe der Rakete. */
+export interface Drive { id: RideId; at: number; lift: number }
+
 /** Quader in Fahrtrichtung (dx, dy), Mitte bei (x, y). */
 export function cart(g: Iso, x: number, y: number, dx: number, length: number, width: number, z0: number, z1: number, color: string, roof = color): void {
   const [a, b] = dx !== 0 ? [length / 2, width / 2] : [width / 2, length / 2];
@@ -32,26 +36,35 @@ export function cart(g: Iso, x: number, y: number, dx: number, length: number, w
 // --- Traktor auf den Feldern
 
 const CROPS = ['#d9b43f', '#8fc04a', '#c99a3a', '#6fae47'] as const;
-export function drawFields(g: Iso): void {
+/** harvested: schon abgeerntete Strecke, in Feldern Fahrt. */
+export function drawFields(g: Iso, harvested = 0): void {
   const [x0, y0, x1, y1] = AREAS.tractor;
   const rows = 4;
   const width = (x1 - x0) / rows;
   for (let i = 0; i < rows; i++) {
     g.flat(x0 + i * width, y0, x0 + (i + 0.94) * width, y1, CROPS[i]!);
     for (let k = 1; k < 4; k++) g.stroke([[x0 + (i + k / 4.2) * width, y0 + 0.1], [x0 + (i + k / 4.2) * width, y1 - 0.1]], 0.05, g.tone(CROPS[i]!, 0.82));
+    const share = Math.min(1, Math.max(0, harvested / ROW - i));
+    if (share <= 0) continue;
+    const long = (y1 - y0) * share;
+    const [a, b] = i % 2 ? [y1 - long, y1] : [y0, y0 + long];
+    g.flat(x0 + i * width, a, x0 + (i + 0.94) * width, b, '#b08a58', 0.001);
+    for (let y = y0 + 0.9; y < y1; y += 1.5) if (y > a && y < b) g.cylinder(x0 + (i + 0.47) * width, y, 0.13, 0, 0.2, '#e6c34a', '#f3dc8a');
   }
 }
-function tractor(n: number, t: number): Item {
-  const [x0, y0, x1, y1] = AREAS.tractor;
-  const rows = 4;
-  const way = y1 - y0 - 1.2;
-  const d = t * 0.7 + n * way * 1.3;
-  const row = Math.floor(d / way) % rows;
-  const k = (d % way) / way;
+/** Fahrt entlang einer Reihe. */
+const ROW = AREAS.tractor[3] - AREAS.tractor[1] - 1.2;
+const ROWS = 4;
+/** Stelle des Traktors nach d Feldern Fahrt. s ist die Richtung. */
+function tractorAt(d: number): { x: number; y: number; s: number } {
+  const [x0, y0, x1] = AREAS.tractor;
+  const row = Math.floor(d / ROW) % ROWS;
+  const k = (d % ROW) / ROW;
   const back = row % 2 === 1;
-  const x = x0 + ((row + 0.47) * (x1 - x0)) / rows;
-  const y = y0 + 0.6 + (back ? 1 - k : k) * way;
-  const s = back ? -1 : 1;
+  return { x: x0 + ((row + 0.47) * (x1 - x0)) / ROWS, y: y0 + 0.6 + (back ? 1 - k : k) * ROW, s: back ? -1 : 1 };
+}
+function tractor(d: number, t: number): Item {
+  const { x, y, s } = tractorAt(d);
   return {
     depth: x + y,
     draw: (g) => {
@@ -85,8 +98,33 @@ export function onRing(d: number): { x: number; y: number; dx: number } {
   const { from: a, to: b } = RING;
   return [{ x: a + k, y: a, dx: 1 }, { x: b, y: a + k, dx: 0 }, { x: b - k, y: b, dx: -1 }, { x: a, y: b - k, dx: 0 }][Math.floor(way / SIDE)]!;
 }
-function train(n: number, count: number, t: number): Item[] {
-  const head = t * 1.7 + (n * SIDE * 4) / count;
+/** Die Fahrt beginnt am Westbahnhof. */
+const RIDE_START = SIDE * 3.5;
+/** Bahnhöfe in der Mitte jeder Seite, in Fahrtrichtung ab Norden. gone: so viele haben ihre Fahrgäste schon abgegeben. */
+function stations(gone: number): Item[] {
+  return Array.from({ length: 4 }, (_, i) => {
+    const at = onRing(SIDE * (i + 0.5));
+    // Der Bahnsteig liegt zwischen Gleis und Stadt.
+    const [inX, inY] = [at.x < 0 ? 1 : at.x > CITY_SIZE ? -1 : 0, at.y < 0 ? 1 : at.y > CITY_SIZE ? -1 : 0];
+    const [cx, cy] = [at.x + inX * 0.72, at.y + inY * 0.72];
+    const [a, b] = inX === 0 ? [1.5, 0.3] : [0.3, 1.5];
+    return {
+      depth: cx + cy,
+      draw: (g: Iso, t: number) => {
+        g.prism(cx - a, cy - b, cx + a, cy + b, 0, 0.1, '#c4c9cf');
+        for (const k of [-0.7, 0.7]) g.stroke([[cx + k * a * (inX === 0 ? 1 : 0), cy + k * b * (inX === 0 ? 0 : 1), 0.1], [cx + k * a * (inX === 0 ? 1 : 0), cy + k * b * (inX === 0 ? 0 : 1), 0.55]], 0.05, g.tone('#56616e'));
+        if (i >= gone)
+          for (let n = 0; n < 5; n++) {
+            const k = (n / 4 - 0.5) * 1.7;
+            person(g, cx + (inX === 0 ? k * a * 0.9 : 0.1), cy + (inX === 0 ? 0.1 : k * b * 0.9), WAITING[(n + i) % WAITING.length]!, -0.1 - Math.abs(Math.sin(t * 3 + n)) * 0.02);
+          }
+        g.prism(cx - a * 0.85, cy - b * 0.85, cx + a * 0.85, cy + b * 0.85, 0.55, 0.61, '#c8513f', '#e0574b');
+      },
+    };
+  });
+}
+const WAITING = ['#5aa2f5', '#ffb224', '#f4f5f7', '#6ad08f', '#a78bf0'] as const;
+function train(head: number, n: number, t: number): Item[] {
   return Array.from({ length: 5 }, (_, i) => {
     const { x, y, dx } = onRing(head - i * 0.98);
     return {
@@ -176,10 +214,30 @@ function containers(): Item {
     },
   };
 }
-function ship(n: number, count: number, t: number): Item {
-  const way = 48;
-  const x = ((t * 0.9 + 21 + (n * way) / count) % way) - 15;
-  const y = 25.2;
+const SEA_WAY = 48;
+const SHIP_Y = 25.2;
+/** Gefahrene Strecke auf See und ihre Bojen. */
+const VOYAGE = { from: -8, length: 34 };
+const BUOYS = ['#e0463a', '#3c9d54', '#ffc63a', '#f4f5f7'] as const;
+function buoys(at: number): Item[] {
+  return BUOYS.map((color, i) => {
+    const x = VOYAGE.from + (VOYAGE.length * (i + 1)) / BUOYS.length;
+    const y = SHIP_Y + 1.5;
+    return {
+      depth: x + y,
+      draw: (g: Iso, t: number) => {
+        const z = -0.3 + Math.sin(t * 2 + i) * 0.04;
+        g.round(x, y, 0.3, '#8fd0e0', -0.35);
+        g.cylinder(x, y, 0.15, z, z + 0.2, color);
+        g.cylinder(x, y, 0.07, z + 0.2, z + 0.62, color);
+        g.lamp(x, y, z + 0.72, 0.09, at >= (i + 1) / BUOYS.length ? '#6ff0c2' : '#fff3b8');
+      },
+    };
+  });
+}
+function ship(x: number, n: number, t: number): Item {
+  const way = SEA_WAY;
+  const y = SHIP_Y;
   const sea = -0.35;
   return {
     depth: x + y + 3,
@@ -282,14 +340,15 @@ function pad(n: number): Item {
     },
   };
 }
-export function drawRocket(g: Iso, t: number, n: number, launches: boolean): void {
+/** lift: feste Flughöhe einer selbst gestarteten Rakete. */
+export function drawRocket(g: Iso, t: number, n: number, launches: boolean, lift: number | null = null): void {
   const time = t + n * 17;
   const s = time % ROCKET_LOOP_S;
   // Nach dem Flug steht kurz darauf die nächste Rakete bereit.
   if (launches && s >= 20 && s < 24) return;
-  const z = rocketHeight(time, launches) + 0.05;
+  const z = (lift ?? rocketHeight(time, launches)) + 0.05;
   const [x, y] = [PAD.x, PAD.y[n]!];
-  const firing = launches && s > 3.5 && s < 20;
+  const firing = lift === null ? launches && s > 3.5 && s < 20 : lift > 0;
   if (firing) {
     for (let i = 0; i < 14; i++) {
       const p = (time * 0.9 + i / 14) % 1;
@@ -315,18 +374,65 @@ export function drawRocket(g: Iso, t: number, n: number, launches: boolean): voi
   g.ctx.fill();
   g.ball(x + 0.1, y + 0.1, z + 1.25, 0.08, '#5d8fae');
 }
+/** Vier Tanks neben der Rakete füllen sich nacheinander, an der Düse dampft es immer stärker. */
+function fuelTanks(at: number): Item[] {
+  const [x, y0] = [PAD.x + 1.05, PAD.y[0] - 1.65];
+  const tanks = Array.from({ length: 4 }, (_, i): Item => {
+    const y = y0 + i * 0.62;
+    const level = Math.min(1, Math.max(0, at * 4 - i));
+    return {
+      depth: x + y,
+      draw: (g) => {
+        g.stroke([[x, y, 0.06], [PAD.x + 0.15, PAD.y[0], 0.12]], 0.06, g.tone(level >= 1 ? '#ffb224' : '#56616e'));
+        g.cylinder(x, y, 0.24, 0, 0.1, '#56616e');
+        const top = 0.1 + level * 1.1;
+        if (level > 0) g.cylinder(x, y, 0.2, 0.1, top, '#ffb224', '#ffd27a');
+        g.ctx.globalAlpha = 0.4;
+        g.cylinder(x, y, 0.21, top, 1.2, '#eef4f8');
+        g.ctx.globalAlpha = 1;
+        g.cylinder(x, y, 0.23, 1.2, 1.28, '#8d99a8');
+        g.lamp(x, y, 1.36, 0.07, level >= 1 ? '#6ff0c2' : '#ff7a8a');
+      },
+    };
+  });
+  return [...tanks, {
+    depth: PAD.x + PAD.y[0] + 0.1,
+    draw: (g, t) => {
+      for (let i = 0; i < 8; i++) {
+        const p = (t * 0.6 + i / 8) % 1;
+        const side = i % 2 ? 1 : -1;
+        g.ctx.globalAlpha = at * 0.7 * (1 - p);
+        g.ball(PAD.x + side * (0.2 + p * 0.7), PAD.y[0] - side * (0.2 + p * 0.7), 0.1 + p * 0.5, 0.12 + p * 0.2, '#f4f5f7');
+      }
+      g.ctx.globalAlpha = 1;
+    },
+  }];
+}
 export const MAX_PADS = PAD.y.length;
 
-/** Alle Fahrzeuge am Boden und im Wasser. */
-export function fleetItems(fleet: Record<ProjectId, number>, t: number): Item[] {
+/** Wohin die Kamera bei einer Fahrt schaut. */
+export function rideAt(id: RideId, at: number): { x: number; y: number } {
+  if (id === 'tractor') return tractorAt(Math.min(at, 0.9999) * ROW * ROWS);
+  if (id === 'train') return onRing(RIDE_START + at * SIDE * 4 - 1.5);
+  if (id === 'ship') return { x: VOYAGE.from + at * VOYAGE.length, y: SHIP_Y };
+  return { x: PAD.x - 0.8, y: PAD.y[0] - 0.8 };
+}
+/** Abgeerntete Strecke während der Traktorfahrt. */
+export const harvestedBy = (drive: Drive | null): number => (drive?.id === 'tractor' ? drive.at * ROW * ROWS : 0);
+
+/** Alle Fahrzeuge am Boden und im Wasser. Das selbst gefahrene ist dabei allein auf seiner Strecke. */
+export function fleetItems(fleet: Record<ProjectId, number>, t: number, drive: Drive | null = null): Item[] {
   const some = (count: number, max: number) => Array.from({ length: Math.min(count, max) }, (_, i) => i);
   const trains = Math.min(fleet.locomotive, 3);
   const ships = Math.min(fleet.ship, 3);
   return [
-    ...some(fleet.tractor, 3).map((n) => tractor(n, t)),
-    ...some(trains, 3).flatMap((n) => train(n, trains, t)),
+    ...(drive?.id === 'tractor' ? [tractor(Math.min(drive.at, 0.9999) * ROW * ROWS, t)] : some(fleet.tractor, 3).map((n) => tractor(t * 0.7 + n * ROW * 1.3, t))),
+    ...(drive?.id === 'train' ? train(RIDE_START + drive.at * SIDE * 4, 0, t) : some(trains, 3).flatMap((n) => train(t * 1.7 + (n * SIDE * 4) / trains, n, t))),
+    ...(fleet.locomotive > 0 ? stations(drive?.id === 'train' ? Math.floor(drive.at * 4 + 0.02) : 0) : []),
     ...some(fleet.crane, 2).flatMap((n) => crane(n, t)),
-    ...some(ships, 3).map((n) => ship(n, ships, t)),
+    ...(drive?.id === 'rocket' ? fuelTanks(drive.at) : []),
+    ...(drive?.id === 'ship' ? [ship(VOYAGE.from + drive.at * VOYAGE.length, 0, t), ...buoys(drive.at)]
+      : some(ships, 3).map((n) => ship(((t * 0.9 + 21 + (n * SEA_WAY) / ships) % SEA_WAY) - 15, n, t))),
     ...some(fleet.submarine, 2).map((n) => submarine(n, t)),
     ...(fleet.ship > 0 ? [containers()] : []),
     ...(fleet.plane > 0 ? [terminal()] : []),

@@ -7,8 +7,8 @@ import { buildingHeight, drawBuilding } from './buildings';
 import { person, tree } from './kit';
 import { drawSky } from './sky';
 import { drawDamage, drawWrench } from './damage';
-import { AREAS, MAX_PADS, cart, drawAirport, drawFields, drawPads, drawPlane, drawQuay, drawRails, drawRocket, drawSite, fleetItems, fleetOf } from './fleet';
-import type { Item } from './fleet';
+import { AREAS, MAX_PADS, cart, drawAirport, drawFields, drawPads, drawPlane, drawQuay, drawRails, drawRocket, drawSite, fleetItems, fleetOf, harvestedBy } from './fleet';
+import type { Drive, Item } from './fleet';
 import { Iso, hash } from './iso';
 import type { Point } from './iso';
 import { Traffic } from './traffic';
@@ -33,6 +33,8 @@ export const nightAt = (hour: number): number =>
 /** Die Stadt auf ihrer Insel, mit allem, was sich darin bewegt. */
 export class CityScene {
   private readonly traffic = new Traffic();
+  /** Selbst gefahrenes Fahrzeug, null beim bloßen Zuschauen. */
+  drive: Drive | null = null;
   private g: Iso | null = null;
   private city: CitySnapshot | null = null;
   private fleet = fleetOf(0);
@@ -173,7 +175,7 @@ export class CityScene {
     const { fleet } = this;
     if (fleet.plane > 0) drawAirport(g);
     if (fleet.rocket > 0) drawPads(g);
-    if (fleet.tractor > 0) drawFields(g);
+    if (fleet.tractor > 0) drawFields(g, harvestedBy(this.drive));
     if (fleet.crane > 0) drawSite(g);
     if (fleet.ship > 0) drawQuay(g);
     if (fleet.locomotive > 0) drawRails(g);
@@ -221,11 +223,11 @@ export class CityScene {
         },
       });
     }
-    items.push(...fleetItems(fleet, t));
+    items.push(...fleetItems(fleet, t, this.drive));
     items.sort((a, b) => a.depth - b.depth);
     for (const item of items) item.draw(g, t);
 
-    for (let n = 0; n < Math.min(fleet.rocket, MAX_PADS); n++) drawRocket(g, t, n, this.festive && !this.calm);
+    for (let n = 0; n < Math.min(fleet.rocket, MAX_PADS); n++) drawRocket(g, t, n, this.festive && !this.calm, n === 0 && this.drive?.id === 'rocket' ? this.drive.lift : null);
     const planes = Math.min(fleet.plane, 3);
     for (let n = 0; n < planes; n++) drawPlane(g, t, n, planes);
     drawSky(g, fleet, t);
@@ -235,6 +237,11 @@ export class CityScene {
       this.drawCallers(g, city, t);
     } else this.bubbles = this.wrenches = [];
     if (this.festive && !this.calm) this.drawFireworks(ctx, w, h, t);
+  }
+
+  /** Zeichnet die selbst gestartete Rakete noch einmal über allem, zum Beispiel im Weltraum. */
+  drawDriven(t: number): void {
+    if (this.g && this.drive?.id === 'rocket') drawRocket(this.g, t, 0, false, this.drive.lift);
   }
 
   private drawSea(g: Iso, w: number, h: number, t: number): void {

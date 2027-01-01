@@ -203,6 +203,14 @@ fieldset label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.
 legend { padding: 0 0.3rem; color: var(--muted); }
 #plans { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
 .plan { display: grid; gap: 0.15rem; width: 100%; padding: 0.7rem 0.9rem; text-align: left; }
+#plan-dialog h3 { margin: 1rem 0 0; font-size: 1rem; color: var(--muted); }
+#rides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.5rem; }
+#rides button { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.6rem 0.4rem; text-align: center; }
+#rides canvas { width: 100%; height: 3.6rem; }
+#rides span { color: var(--muted); font-size: 0.88rem; line-height: 1.3; }
+#rides .steps { margin-top: auto; color: #6ff0c2; }
+#rides button:disabled { opacity: 1; }
+#rides button:disabled canvas { filter: grayscale(1); opacity: 0.45; }
 #plans .rescue { border: 2px solid #ff8a3c; }
 .plan b { font-size: 1.1rem; }
 .plan span { color: var(--muted); font-size: 0.92rem; line-height: 1.35; }
@@ -246,6 +254,8 @@ legend { padding: 0 0.3rem; color: var(--muted); }
   border-radius: 12px; background: var(--accent); color: #1b1400; text-align: center; text-shadow: none; transform: translateX(-50%);
   animation: pop 260ms ease-out;
 }
+/* Bei einer Fahrt bleiben Figur und Strecke darunter frei. */
+.riding #banner { bottom: 30%; padding: 0.5rem 1rem; }
 #banner strong { font-size: 1.6rem; line-height: 1.15; }
 #banner span { font-size: 1.05rem; }
 @keyframes pop { from { transform: translateX(-50%) scale(0.7); } }

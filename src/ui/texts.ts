@@ -5,7 +5,7 @@ import { CONFIG } from '../config';
 import { openBlocks } from '../game/city';
 import { projectAt } from '../game/game';
 import type { NextTier } from '../game/game';
-import type { BuildingId, MachineId, ProjectId } from '../game/state';
+import type { BuildingId, MachineId, ProjectId, RideId } from '../game/state';
 
 export const CALIBRATION_TEXT: Record<CalibrationIssue, string> = {
   'no-person': 'Stell dich ins Bild',
@@ -79,6 +79,18 @@ const PROJECT_JOB: Record<ProjectId, string> = {
   helicopter: 'kreist über den Dächern', airship: 'schwebt über die Insel', station: 'zieht hoch über der Stadt vorbei',
 };
 export const projectJob = (index: number): string => PROJECT_JOB[projectAt(index).id];
+
+/** Fahrten: next steht vor dem nächsten Haltepunkt, reached beschreibt, was dort passiert. */
+export const RIDE_TEXT: Record<RideId, { name: string; text: string; next: string; stops: readonly string[]; reached: string; done: string }> = {
+  tractor: { name: 'Traktor fahren', text: 'Jede Kniebeuge bringt die Ernte ein', next: 'Ernte:',
+    stops: ['Weizenfeld', 'Kleefeld', 'Maisfeld', 'Rübenfeld'], reached: 'Ganz abgeerntet', done: 'Alle Felder geerntet!' },
+  train: { name: 'Zug fahren', text: 'Hampelmänner treiben dich um die Stadt', next: 'Nächster Halt:',
+    stops: ['Nordbahnhof', 'Ostbahnhof', 'Südbahnhof', 'Westbahnhof'], reached: 'Neue Fahrgäste steigen ein', done: 'Einmal rund um die Stadt!' },
+  ship: { name: 'Schiff steuern', text: 'Solange du den Plank hältst, fährt es', next: 'Kurs auf:',
+    stops: ['Rote Boje', 'Grüne Boje', 'Gelbe Boje', 'Hafenausfahrt'], reached: 'Passiert, weiter auf Kurs', done: 'Die Fracht ist unterwegs!' },
+  rocket: { name: 'Rakete starten', text: 'Liegestütze pumpen den Treibstoff', next: 'Füllt:',
+    stops: ['Tank 1', 'Tank 2', 'Tank 3', 'Tank 4'], reached: 'Bis oben voll', done: 'Die Rakete hebt ab!' },
+};
 
 export const BUILDING_TEXT: Record<BuildingId, { levels: readonly string[] }> = {
   house: { levels: ['Wohnhaus', 'Reihenhaus', 'Mietshaus'] },

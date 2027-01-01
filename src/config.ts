@@ -274,6 +274,17 @@ export const CONFIG = {
       repair: { squat: [5, 15], jumpingJack: [8, 30], pushup: [2, 8], plank: [8, 40] },
       levelExtra: 0.25,
     },
+    /** Fahrten durch die Stadt, angetrieben von einer Übung. */
+    rides: {
+      /** Länge: Vielfaches des Rekords am Stück, begrenzt auf [min, max]. Pausen sind erlaubt. */
+      share: 1.5,
+      goal: { squat: [12, 40], jumpingJack: [20, 80], pushup: [4, 20], plank: [20, 90] },
+      /** Mit vollem Schwung kommt das Fahrzeug je Wiederholung so viel weiter. */
+      tempoBoost: 0.5,
+      stops: 4,
+      /** Bausteine für die erste Fahrt des Tages. */
+      bricks: 2,
+    },
     /** Aufträge der Bewohner. Der Umfang richtet sich nach dem eigenen Rekord am Stück. */
     quests: {
       /** Grundumfang: Anteil am Rekord, begrenzt auf [min, max]. Beim Plank Sekunden. */

@@ -2,7 +2,7 @@ import { CONFIG } from '../config';
 import type { ExerciseId } from '../counter/types';
 import { residents } from './city';
 import { pointsOfDay } from './points';
-import { BUILDING_IDS, GIFT_IDS } from './state';
+import { BUILDING_IDS, GIFT_IDS, RIDE_IDS } from './state';
 import type { BuildingId, GameState } from './state';
 
 export interface Achievement {
@@ -109,6 +109,14 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     ['quest-10', 'Auf dich ist Verlass', '10 Aufträge erledigt', 10],
     ['quest-50', 'Ehrenbürger', '50 Aufträge erledigt', 50],
     ['quest-150', 'Herz der Stadt', '150 Aufträge erledigt', 150],
+  ]),
+  ...make('factory', (s) => RIDE_IDS.reduce((sum, id) => sum + s.rides.done[id], 0), [
+    ['ride-1', 'Einsteigen bitte!', 'Die erste Fahrt mit eigener Kraft', 1],
+    ['ride-10', 'Fahrplan', '10 Fahrten geschafft', 10],
+    ['ride-50', 'Dauerkarte', '50 Fahrten geschafft', 50],
+  ]),
+  ...make('factory', (s) => RIDE_IDS.filter((id) => s.rides.done[id] > 0).length, [
+    ['ride-all', 'Alles gefahren', 'Mit allen vier Fahrzeugen gefahren', RIDE_IDS.length],
   ]),
   ...make('city', kinds(BUILDING_IDS), [
     ['kinds-5', 'Gute Mischung', '5 verschiedene Gebäudearten in der Stadt', 5],

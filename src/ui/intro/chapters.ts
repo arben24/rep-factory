@@ -74,6 +74,7 @@ export const CHAPTERS: readonly Chapter[] = [
       'Zwölf Fahrzeuge warten: erst Lokomotive, Kran und Flugzeug, später auch U-Boot, Zeppelin und Raumstation.',
       'Die vier Balken zeigen, welches Material noch fehlt. So weißt du, welche Übung als Nächstes hilft.',
       'Jedes fertige Fahrzeug zieht in deine Stadt.',
+      'Traktor, Zug, Schiff und Rakete kannst du selbst bewegen: Jede Wiederholung bringt sie voran.',
     ],
   },
   {

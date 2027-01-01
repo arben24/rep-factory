@@ -48,6 +48,11 @@ export interface Care {
 }
 export const newCare = (): Care => ({ day: null, power: 0, wear: 0, damages: [], serial: 0, repaired: 0 });
 
+/** Fahrten, bei denen eine Übung das Fahrzeug durch die Stadt bewegt. */
+export type RideId = 'tractor' | 'train' | 'ship' | 'rocket';
+export const RIDE_IDS: readonly RideId[] = ['tractor', 'train', 'ship', 'rocket'];
+export const noRides = (): Record<RideId, number> => ({ tractor: 0, train: 0, ship: 0, rocket: 0 });
+
 export type BuildingId = 'house' | 'park' | 'cafe' | 'farm' | 'market' | 'tower' | 'wheel' | 'stadium' | 'observatory'
   | 'firehouse' | 'storage' | 'school' | 'hospital' | 'castle' | 'dome' | GiftId;
 /** Gebäude, die Bausteine kosten. */
@@ -93,11 +98,13 @@ export interface GameState {
   quests: Quest[];
   questSerial: number;
   questsDone: number;
-  /** Bausteine aus Aufträgen, zusätzlich zu denen aus Trainingspunkten. */
+  /** Bausteine aus Aufträgen und Fahrten, zusätzlich zu denen aus Trainingspunkten. */
   questBricks: number;
   /** Alle je erhaltenen Geschenke, auch die schon aufgestellten. */
   gifts: Gifts;
   care: Care;
+  /** Geschaffte Fahrten und der Tag, an dem es zuletzt Bausteine dafür gab. */
+  rides: { done: Record<RideId, number>; lastDay: string | null };
 }
 
 export const newGame = (): GameState => ({
@@ -122,4 +129,5 @@ export const newGame = (): GameState => ({
   questBricks: 0,
   gifts: noGifts(),
   care: newCare(),
+  rides: { done: noRides(), lastDay: null },
 });

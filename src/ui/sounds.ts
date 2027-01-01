@@ -26,6 +26,8 @@ export class Sounds {
   stamp(): void { this.play([[130, 0.05], [75, 0.12]]); }
   record(): void { this.play([[784, 0.09], [988, 0.09], [1319, 0.3]]); }
   unlock(): void { this.play([[392, 0.14], [523, 0.14], [659, 0.14], [784, 0.14], [1047, 0.5]]); }
+  /** Signal an einem Haltepunkt. */
+  whistle(): void { this.play([[740, 0.14], [880, 0.34]]); }
   tick(): void { this.play([[660, 0.08]]); }
   buy(): void { this.play([[330, 0.05], [494, 0.09]]); }
   goal(): void { this.play([[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.4]]); }

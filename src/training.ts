@@ -6,7 +6,8 @@ import { TempoMeter } from './counter/tempo';
 import { nextGoalText } from './ui/progressText';
 import type { GameSnapshot, RepResult } from './game/game';
 import { machineOf } from './game/state';
-import type { Counts } from './game/state';
+import type { Counts, RideId } from './game/state';
+import type { RideRun } from './game/ride';
 import type { WorkoutRun } from './game/workout';
 import { AutoModel } from './pose/autoModel';
 import { openCamera } from './pose/camera';
@@ -19,7 +20,9 @@ import { formatNumber } from './ui/format';
 import { FpsMeter } from './ui/fpsMeter';
 import { prepare } from './ui/scene/canvas';
 import { Hall } from './ui/scene/hall';
-import { MATERIAL_TEXT } from './ui/texts';
+import type { Stage } from './ui/scene/hall';
+import { RideScene } from './ui/scene/rideScene';
+import { MATERIAL_TEXT, RIDE_TEXT } from './ui/texts';
 import { WorkerPose } from './ui/scene/worker';
 import { drawSkeleton } from './ui/skeleton';
 import { Sounds } from './ui/sounds';
@@ -33,6 +36,8 @@ import { keepScreenAwake } from './ui/wakeLock';
 export interface TrainingHost {
   rep(exercise: ExerciseId, amount: number, set: number, tempo: number): RepResult;
   workoutDone(): void;
+  /** Liefert die Bausteine für die Fahrt. */
+  rideDone(id: RideId): number;
   snapshot(): GameSnapshot;
 }
 
@@ -52,6 +57,8 @@ const tracker = new ExerciseTracker();
 const meter = new FpsMeter();
 const tempo = new TempoMeter();
 const hall = new Hall(() => sounds.stamp());
+const rideScene = new RideScene();
+let stage: Stage = hall;
 const worker = new WorkerPose();
 
 let detector: PoseDetector | null = null;
@@ -72,6 +79,7 @@ let lastSet = 0;
 let recordCelebrated = false;
 let host: TrainingHost | null = null;
 let workout: WorkoutRun | null = null;
+let ride: RideRun | null = null;
 let stopAwake: (() => void) | null = null;
 let stream: MediaStream | null = null;
 /** Zählt Starts hoch, damit ein abgebrochener Start nicht später noch die Kamera öffnet. */
@@ -110,7 +118,7 @@ function switchModel(variant: ModelVariant, auto: boolean): void {
 function processFrame(frame: PoseFrame): void {
   recorder?.add(frame);
   worker.update(frame);
-  tracker.expect(workout?.step?.exercise ?? null);
+  tracker.expect(workout?.step?.exercise ?? (ride && !ride.finished ? ride.exercise : null));
   handle(tracker.update(frame), frame.t);
 
   // Erst nach einem Moment melden: Beim Hinlegen sind die Beine kurz schlecht zu sehen.
@@ -135,8 +143,9 @@ function handle(event: TrackerEvent | null, t: number): void {
     sounds.ready();
     if (workout) announceStep();
     else {
-      showNotice('Bereit, leg los!', false);
-      voice.say('Bereit, leg los!');
+      const text = ride ? `Los: ${exerciseName(ride.exercise)}!` : 'Bereit, leg los!';
+      showNotice(text, false);
+      voice.say(text);
     }
     return;
   }
@@ -151,9 +160,11 @@ function handle(event: TrackerEvent | null, t: number): void {
   lastSet = event.set;
   if (event.set === event.amount) recordCelebrated = false;
   const previousRecord = host.snapshot().records[event.exercise];
-  const result = host.rep(event.exercise, event.amount, event.set, tempo.add(event.exercise, event.set, t));
+  const momentum = tempo.add(event.exercise, event.set, t);
+  const result = host.rep(event.exercise, event.amount, event.set, momentum);
   celebrate(event, result, previousRecord);
   advanceWorkout(event, t);
+  advanceRide(event, momentum);
 }
 
 function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepResult, previousRecord: number): void {
@@ -163,8 +174,8 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
   // Beim Plank fliegt alle fünf Sekunden eine volle Batterie ins Projekt.
   const parts = result.parts * (isPlank ? 5 / event.amount : 1);
   const { name } = MATERIAL_TEXT[machineOf(event.exercise)];
-  if (!isPlank || event.set % 5 === 0) hall.rep(event.exercise, `+${formatNumber(parts)} ${name}`, milestone);
-  if (result.bricks > 0) hall.note(`+${brickText(result.bricks)}`);
+  if (!isPlank || event.set % 5 === 0) stage.rep(event.exercise, `+${formatNumber(parts)} ${name}`, milestone);
+  if (result.bricks > 0) stage.note(`+${brickText(result.bricks)}`);
   countView.classList.remove('bump');
   void countView.offsetWidth; // startet die Animation neu
   countView.classList.add('bump');
@@ -211,12 +222,12 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
   if (result.projectDone !== null) {
     loud = 'unlock';
     const name = projectName(result.projectDone);
-    hall.projectDone(result.projectDone);
+    stage.projectDone(result.projectDone);
     banners.unshift({ title: `${name} fertig!`, text: `Ab in deine Stadt! Als Nächstes: ${projectName(result.projectDone + 1)}` });
     voice.say(`${name} fertig!`);
   }
   if (loud) {
-    hall.confetti();
+    stage.confetti();
     sounds[loud]();
   } else sounds.rep(event.exercise, event.set);
 }
@@ -225,7 +236,7 @@ function advanceWorkout(event: Extract<TrackerEvent, { type: 'rep' }>, t: number
   const progress = workout?.add(event.exercise, event.amount, t);
   if (!workout || !progress || progress === 'progress') return;
   if (progress === 'finished') {
-    hall.confetti();
+    stage.confetti();
     sounds.unlock();
     voice.say('Training geschafft. Stark gemacht!');
     banners.push({ title: 'Training geschafft!', text: 'Tippe auf „Fertig“ und hol dir die Belohnung' });
@@ -235,6 +246,25 @@ function advanceWorkout(event: Extract<TrackerEvent, { type: 'rep' }>, t: number
   sounds.goal();
   const next = workout.step!;
   voice.say(`Geschafft. ${Math.round((workout.restUntil! - t) / 1000)} Sekunden Pause. Danach ${amountText(next.exercise, next.amount)}.`);
+}
+
+function advanceRide(event: Extract<TrackerEvent, { type: 'rep' }>, momentum: number): void {
+  const stop = ride?.add(event.exercise, event.amount, momentum) ?? null;
+  if (!ride || stop === null) return;
+  const text = RIDE_TEXT[ride.id];
+  // Die Fahrt kommt vor Rekorden und Aufträgen, sonst stünde der Halt erst da, wenn er längst vorbei ist.
+  if (!ride.finished) {
+    sounds.whistle();
+    voice.say(text.stops[stop]!);
+    banners.unshift({ title: text.stops[stop]!, text: text.reached });
+    return;
+  }
+  const bricks = host?.rideDone(ride.id) ?? 0;
+  stage.confetti();
+  sounds.unlock();
+  voice.say(text.done);
+  bannerUntil = 0;
+  banners.unshift({ title: text.done, text: bricks > 0 ? `Dafür gibt es ${brickText(bricks)} für deine Stadt` : 'Stark gefahren! Bausteine gibt es wieder morgen' });
 }
 
 function announceStep(): void {
@@ -268,7 +298,7 @@ function renderHud(now: number): void {
   } else {
     setText(countView, String(lastSet));
     setText(el('exercise'), lastSet > 0 ? exerciseName(current) + (current === 'plank' ? '' : ' am Stück') : '');
-    setText(el('target'), lastSet > 0 ? nextGoalText(s, current, lastSet) : '');
+    setText(el('target'), ride ? (ride.finished ? 'Am Ziel!' : `noch ${ride.left} bis ans Ziel`) : lastSet > 0 ? nextGoalText(s, current, lastSet) : '');
   }
   const running = workout ? (resting === null ? step?.exercise : undefined) : lastSet > 0 ? current : undefined;
   setText(el('quest'), running ? [liveRepairText(s.city.damages, running), liveQuestText(s.quests, running, tracker.sets.current(running, now))]
@@ -326,7 +356,7 @@ function drawScene(now: number): void {
   if (!view) return;
   const s = host.snapshot();
   const { exercise, drive } = tracker.live;
-  hall.draw(view.ctx, view.w, view.h, dt, s, {
+  stage.draw(view.ctx, view.w, view.h, dt, s, {
     exercise,
     drive,
     momentum: tempo.current(now),
@@ -369,7 +399,7 @@ function resetCounts(): void {
   tracker.reset();
   tempo.reset();
   worker.reset();
-  hall.reset();
+  stage.reset();
   problemSince = null;
   problemShown = false;
   notice = null;
@@ -382,7 +412,7 @@ function resetCounts(): void {
 
 /** Öffnet die Kamera und lädt beim ersten Mal das Modell. */
 export async function startTraining(
-  options: { host: TrainingHost; workout: WorkoutRun | null; kneePushups: boolean },
+  options: { host: TrainingHost; workout: WorkoutRun | null; ride: RideRun | null; kneePushups: boolean },
   status: (text: string) => void,
 ): Promise<boolean> {
   const id = ++run;
@@ -407,7 +437,10 @@ export async function startTraining(
   }
   if (cancelled()) return false;
   stream = opened;
-  ({ host, workout } = options);
+  ({ host, workout, ride } = options);
+  stage = ride ? rideScene : hall;
+  el('training').classList.toggle('riding', ride !== null);
+  if (ride) rideScene.start(ride);
   tracker.kneePushups = options.kneePushups;
   meter.reset();
   resetCounts();
@@ -427,7 +460,7 @@ export function stopTraining(): Counts {
   stopAwake?.();
   stopAwake = null;
   host = null;
-  workout = null;
+  workout = ride = null;
   return tracker.counts;
 }
 

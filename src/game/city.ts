@@ -1,6 +1,7 @@
 import { CONFIG } from '../config';
 import { pointsOfDay } from './points';
-import type { BuildingId, GameState, Lot } from './state';
+import { GIFT_IDS, isGift, noGifts } from './state';
+import type { BuildingId, GameState, Gifts, Lot } from './state';
 
 const C = CONFIG.game.city;
 
@@ -54,11 +55,20 @@ export const bricksEarned = (s: GameState): number => Math.floor(buildPoints(s) 
 
 /** Kosten, um eine Stufe zu erreichen. */
 export const levelCost = (level: number): number => level;
-const lotValue = (lot: Lot): number => (lot.level * (lot.level + 1)) / 2;
+/** In einem Gebäude verbaute Bausteine. Geschenke kosten nichts. */
+export const lotValue = (lot: Lot): number => (isGift(lot.type) ? 0 : (lot.level * (lot.level + 1)) / 2);
+export const maxLevel = (id: BuildingId): number => (isGift(id) ? 1 : C.maxLevel);
 
 /** Noch nicht verbaute Bausteine. */
 export const bricks = (s: GameState): number =>
-  Math.max(0, bricksEarned(s) - Object.values(s.city).reduce((sum, lot) => sum + lotValue(lot), 0));
+  Math.max(0, bricksEarned(s) + s.questBricks - Object.values(s.city).reduce((sum, lot) => sum + lotValue(lot), 0));
+
+/** Geschenke, die noch keinen Platz in der Stadt haben. */
+export function giftsLeft(s: GameState): Gifts {
+  const left = noGifts();
+  for (const id of GIFT_IDS) left[id] = Math.max(0, s.gifts[id] - Object.values(s.city).filter((lot) => lot.type === id).length);
+  return left;
+}
 
 // --- Bauen
 
@@ -67,19 +77,19 @@ export const isUnlocked = (s: Pick<GameState, 'projectsDone'>, id: BuildingId): 
 
 export function build(s: GameState, lot: number, id: BuildingId): boolean {
   if (s.city[lot] || !openBlocks(s.projectsDone).includes(blockOf(lot))) return false;
-  if (!isUnlocked(s, id) || bricks(s) < levelCost(1)) return false;
+  if (isGift(id) ? giftsLeft(s)[id] === 0 : !isUnlocked(s, id) || bricks(s) < levelCost(1)) return false;
   s.city[lot] = { type: id, level: 1 };
   return true;
 }
 
 export function extend(s: GameState, lot: number): boolean {
   const current = s.city[lot];
-  if (!current || current.level >= C.maxLevel || bricks(s) < levelCost(current.level + 1)) return false;
+  if (!current || current.level >= maxLevel(current.type) || bricks(s) < levelCost(current.level + 1)) return false;
   s.city[lot] = { ...current, level: current.level + 1 };
   return true;
 }
 
-/** Abreißen gibt alle Bausteine zurück. Umplanen kostet also nichts. */
+/** Abreißen gibt alle Bausteine und Geschenke zurück. Umplanen kostet also nichts. */
 export function demolish(s: GameState, lot: number): boolean {
   if (!s.city[lot]) return false;
   delete s.city[lot];
@@ -118,6 +128,8 @@ export interface CitySnapshot {
   lots: Lots;
   blocks: number[];
   bricks: number;
+  /** Geschenke, die noch aufgestellt werden können. */
+  gifts: Gifts;
   residents: number;
   rank: number;
   /** Bewohner für den nächsten Ortstyp, null am Ende. */
@@ -131,7 +143,7 @@ export function citySnapshot(s: GameState): CitySnapshot {
   const count = residents(s);
   const rank = cityRank(count);
   return {
-    lots: { ...s.city }, blocks: openBlocks(s.projectsDone), bricks: bricks(s), residents: count, rank,
+    lots: { ...s.city }, blocks: openBlocks(s.projectsDone), bricks: bricks(s), gifts: giftsLeft(s), residents: count, rank,
     nextRank: C.ranks[rank + 1] ?? null, bonus: cityBonus(s), projectsDone: s.projectsDone,
   };
 }

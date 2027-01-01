@@ -212,7 +212,30 @@ export const CONFIG = {
         wheel: { residents: [], boost: 0.6, projects: 4 },
         stadium: { residents: [], boost: 0.7, projects: 5 },
         observatory: { residents: [], boost: 0.8, projects: 6 },
+        /** Geschenke aus Aufträgen: kosten keine Bausteine und haben nur eine Stufe. */
+        playground: { residents: [], boost: 0.6, projects: 0 },
+        fountain: { residents: [], boost: 0.6, projects: 0 },
+        stage: { residents: [], boost: 0.6, projects: 0 },
+        pool: { residents: [], boost: 0.6, projects: 0 },
+        balloon: { residents: [], boost: 0.6, projects: 0 },
+        statue: { residents: [], boost: 0.6, projects: 0 },
       },
+    },
+    /** Aufträge der Bewohner. Der Umfang richtet sich nach dem eigenen Rekord am Stück. */
+    quests: {
+      /** Grundumfang: Anteil am Rekord, begrenzt auf [min, max]. Beim Plank Sekunden. */
+      baseShare: 0.6,
+      base: { squat: [6, 20], jumpingJack: [10, 40], pushup: [2, 12], plank: [10, 60] },
+      /** Serie am Stück: knapp unter dem Rekord, also fordernd, aber machbar. */
+      setShare: 0.8,
+      set: { squat: [8, 30], jumpingJack: [15, 60], pushup: [3, 15], plank: [15, 90] },
+      /** Vielfache des Grundumfangs. */
+      totalFactor: 2,
+      steamFactor: 1.5,
+      /** Geschenke brauchen anfangs 3-mal den Grundumfang, mit jedem Geschenk etwas mehr, höchstens 8-mal. */
+      giftFactor: 3,
+      giftFactorMax: 8,
+      bricks: { total: 1, set: 2, steam: 2 },
     },
     autosaveMs: 5000,
   },

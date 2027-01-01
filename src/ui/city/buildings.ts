@@ -276,7 +276,126 @@ const observatory: Draw = (g, level, x, y, seed, t) => {
   if (level > 2) tree(g, x + 0.84, y + 0.86, 0.4, seed + 2);
 };
 
-const DRAW: Record<BuildingId, Draw> = { house, park, cafe, farm, market, tower, wheel, stadium, observatory };
+// --- Geschenke aus Aufträgen
+
+const playground: Draw = (g, _level, x, y, seed, t) => {
+  g.flat(x + 0.02, y + 0.02, x + 0.98, y + 0.98, '#74bb58');
+  g.flat(x + 0.1, y + 0.1, x + 0.9, y + 0.9, '#ecd59a');
+  // Rutsche
+  g.prism(x + 0.14, y + 0.16, x + 0.34, y + 0.36, 0, 0.46, '#3f84dd');
+  g.gable(x + 0.12, y + 0.16, x + 0.34, y + 0.36, 0.62, 0.16, '#e0574b', '#e0574b');
+  for (const [px, py] of [[0.14, 0.36], [0.34, 0.36], [0.34, 0.16]] as const) g.stroke([[x + px, y + py, 0.46], [x + px, y + py, 0.62]], 0.025, g.tone('#f4f5f7'));
+  g.face([[x + 0.34, y + 0.18, 0.44], [x + 0.34, y + 0.34, 0.44], [x + 0.74, y + 0.34, 0.03], [x + 0.74, y + 0.18, 0.03]], '#ffb224');
+  const slide = (t * 0.45 + seed) % 1;
+  person(g, x + 0.34 + slide * 0.4, y + 0.26, '#ff8ab0');
+  // Schaukel
+  const swing = Math.sin(t * 2.4 + seed) * 0.16;
+  g.stroke([[x + 0.2, y + 0.84, 0], [x + 0.28, y + 0.76, 0.5], [x + 0.72, y + 0.76, 0.5], [x + 0.8, y + 0.84, 0]], 0.035, g.tone('#e0574b'));
+  for (const sx of [0.4, 0.46]) g.stroke([[x + sx, y + 0.76, 0.5], [x + sx, y + 0.76 + swing, 0.14]], 0.014, g.tone('#56616e'));
+  person(g, x + 0.43, y + 0.76 + swing, '#5aa2f5');
+  person(g, x + 0.62, y + 0.58, '#6ad08f', Math.abs(Math.sin(t * 5)) * -0.06);
+};
+
+const fountain: Draw = (g, _level, x, y, _seed, t) => {
+  const [cx, cy] = [x + 0.5, y + 0.5];
+  g.flat(x + 0.02, y + 0.02, x + 0.98, y + 0.98, '#d9cdb8');
+  g.round(cx, cy, 0.45, '#c4b598', 0.01);
+  g.cylinder(cx, cy, 0.33, 0, 0.13, '#e9e4d8');
+  g.round(cx, cy, 0.28, '#58b4dc', 0.13);
+  g.cylinder(cx, cy, 0.05, 0.12, 0.42, '#e9e4d8');
+  g.cylinder(cx, cy, 0.14, 0.42, 0.48, '#e9e4d8', '#58b4dc');
+  const water = g.lightsOn ? '#9fe3ff' : g.tone('#d8f2ff');
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + 0.2;
+    const [dx, dy] = [Math.cos(a), Math.sin(a)];
+    const high = 0.62 + Math.sin(t * 4 + i) * 0.03;
+    g.stroke([[cx, cy, 0.5], [cx + dx * 0.08, cy + dy * 0.08, high], [cx + dx * 0.17, cy + dy * 0.17, 0.46], [cx + dx * 0.22, cy + dy * 0.22, 0.14]], 0.022, water);
+  }
+  g.stroke([[cx, cy, 0.5], [cx, cy, 0.84 + Math.sin(t * 5) * 0.05]], 0.035, water);
+  for (const [px, py] of [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]] as const) g.ball(x + px, y + py, 0.06, 0.07, '#e37aa0');
+};
+
+const stage: Draw = (g, _level, x, y, seed, t) => {
+  g.flat(x + 0.02, y + 0.02, x + 0.98, y + 0.98, '#8cc46c');
+  g.prism(x + 0.14, y + 0.1, x + 0.86, y + 0.46, 0, 0.14, '#7a5230', '#b98250');
+  g.face([[x + 0.14, y + 0.1, 0.14], [x + 0.86, y + 0.1, 0.14], [x + 0.86, y + 0.1, 0.78], [x + 0.14, y + 0.1, 0.78]], '#4b3a78');
+  for (let i = 0; i < 2; i++) person(g, x + 0.36 + i * 0.26, y + 0.28, pick(SHIRTS, seed + i), -0.14 - Math.abs(Math.sin(t * 4 + i)) * 0.03);
+  for (const px of [0.14, 0.86]) g.stroke([[x + px, y + 0.46, 0.14], [x + px, y + 0.46, 0.78]], 0.035, g.tone('#dfe6ea'));
+  g.face([[x + 0.1, y + 0.06, 0.92], [x + 0.9, y + 0.06, 0.92], [x + 0.9, y + 0.5, 0.78], [x + 0.1, y + 0.5, 0.78]], '#e0574b');
+  for (let i = 0; i < 6; i++) g.lamp(x + 0.16 + i * 0.136, y + 0.5, 0.76, 0.035, Math.sin(t * 5 + i * 1.7) > 0 ? '#ffe27a' : '#ff8ab0');
+  // Publikum
+  for (let i = 0; i < 9; i++) person(g, x + 0.2 + (i % 5) * 0.15, y + 0.66 + Math.floor(i / 5) * 0.16, pick(SHIRTS, seed + i * 3), -Math.abs(Math.sin(t * 4 + i)) * 0.05);
+};
+
+const pool: Draw = (g, _level, x, y, seed, t) => {
+  g.flat(x + 0.02, y + 0.02, x + 0.98, y + 0.98, '#8cc46c');
+  g.flat(x + 0.08, y + 0.16, x + 0.92, y + 0.74, '#efe6d2');
+  g.flat(x + 0.14, y + 0.22, x + 0.86, y + 0.68, '#49b6e6', 0.005, g.lightsOn ? 1.5 : 1);
+  for (let i = 1; i < 4; i++) g.stroke([[x + 0.16, y + 0.22 + i * 0.115], [x + 0.84, y + 0.22 + i * 0.115]], 0.012, g.tone('#f4f5f7'));
+  for (let i = 0; i < 3; i++) {
+    const way = (t * 0.16 + hash(seed + i)) % 2;
+    const px = x + 0.2 + (way < 1 ? way : 2 - way) * 0.6;
+    const py = y + 0.28 + i * 0.13;
+    g.ball(px, py, 0.02, 0.045, '#f0c49a');
+    g.ball(px - 0.07, py, 0.01, 0.025, '#e8f8ff');
+  }
+  g.prism(x + 0.12, y + 0.4, x + 0.18, y + 0.48, 0, 0.34, '#f4f5f7');
+  g.flat(x + 0.12, y + 0.41, x + 0.34, y + 0.47, '#5aa2f5', 0.35);
+  umbrella(g, x + 0.26, y + 0.88, 0, '#e0574b');
+  umbrella(g, x + 0.66, y + 0.88, 0, '#ffb224');
+  person(g, x + 0.46, y + 0.86, pick(SHIRTS, seed));
+};
+
+const balloon: Draw = (g, _level, x, y, seed, t) => {
+  const [cx, cy] = [x + 0.5, y + 0.5];
+  g.flat(x + 0.02, y + 0.02, x + 0.98, y + 0.98, '#8cc46c');
+  g.round(cx, cy, 0.34, '#efe6d2', 0.01);
+  g.round(cx, cy, 0.26, '#e0574b', 0.02);
+  g.round(cx, cy, 0.18, '#efe6d2', 0.03);
+  const z = 0.1 + Math.max(0, Math.sin(t * 0.22 + seed)) * 1.5;
+  g.stroke([[cx, cy, 0], [cx, cy, z]], 0.014, g.tone('#56616e'));
+  g.prism(cx - 0.07, cy - 0.07, cx + 0.07, cy + 0.07, z, z + 0.12, '#8a5a34');
+  const { ctx } = g;
+  const [sx, sy] = [g.sx(cx, cy), g.sy(cx, cy, z + 0.66)];
+  const r = g.scale * 0.34;
+  for (const d of [-0.05, 0.05]) g.stroke([[cx + d, cy - d, z + 0.12], [cx + d * 2.6, cy - d * 2.6, z + 0.42]], 0.012, g.tone('#3a4552'));
+  const flame = g.lightsOn ? 1.6 : 1;
+  const shape = (width: number, color: string) => {
+    ctx.fillStyle = g.tone(color, flame);
+    ctx.beginPath();
+    ctx.moveTo(sx - width * 0.35, sy + r * 1.05);
+    ctx.bezierCurveTo(sx - width * 1.5, sy - r * 0.1, sx - width, sy - r * 1.05, sx, sy - r * 1.05);
+    ctx.bezierCurveTo(sx + width, sy - r * 1.05, sx + width * 1.5, sy - r * 0.1, sx + width * 0.35, sy + r * 1.05);
+    ctx.fill();
+  };
+  shape(r, '#e0574b');
+  shape(r * 0.62, '#ffd24a');
+  shape(r * 0.24, '#e0574b');
+  person(g, x + 0.2, y + 0.82, pick(SHIRTS, seed));
+};
+
+const statue: Draw = (g, _level, x, y, seed, t) => {
+  const [cx, cy] = [x + 0.5, y + 0.5];
+  g.flat(x + 0.02, y + 0.02, x + 0.98, y + 0.98, '#74bb58');
+  g.round(cx, cy, 0.38, '#dcc896', 0.01);
+  g.prism(cx - 0.22, cy - 0.22, cx + 0.22, cy + 0.22, 0, 0.16, '#c4c9cf');
+  g.prism(cx - 0.15, cy - 0.15, cx + 0.15, cy + 0.15, 0.16, 0.5, '#e2e6ea');
+  // Goldene Figur in der Kniebeuge
+  const gold = g.lightsOn ? '#ffd866' : g.tone('#f2b92e');
+  const z = 0.5;
+  g.stroke([[cx - 0.02, cy + 0.02, z], [cx + 0.12, cy - 0.12, z + 0.2], [cx - 0.06, cy + 0.06, z + 0.24]], 0.085, gold);
+  g.stroke([[cx - 0.06, cy + 0.06, z + 0.24], [cx + 0.02, cy - 0.02, z + 0.52]], 0.11, gold);
+  g.stroke([[cx + 0.02, cy - 0.02, z + 0.48], [cx + 0.19, cy - 0.19, z + 0.5]], 0.06, gold);
+  g.lamp(cx + 0.045, cy - 0.045, z + 0.68, 0.085, gold);
+  const shine = (t * 0.5 + seed) % 1;
+  if (shine < 0.2) g.lamp(cx + 0.02, cy - 0.02, z + 0.74, 0.05 * Math.sin((shine / 0.2) * Math.PI), '#ffffff');
+  for (const [px, py] of [[0.14, 0.14], [0.86, 0.14], [0.14, 0.86], [0.86, 0.86]] as const) g.ball(x + px, y + py, 0.07, 0.08, '#3f8a4c');
+  person(g, x + 0.3, y + 0.9, pick(SHIRTS, seed + 2));
+};
+
+const DRAW: Record<BuildingId, Draw> = {
+  house, park, cafe, farm, market, tower, wheel, stadium, observatory, playground, fountain, stage, pool, balloon, statue,
+};
 
 export const drawBuilding = (g: Iso, type: BuildingId, level: number, x: number, y: number, seed: number, t: number): void =>
   DRAW[type](g, level, x, y, seed, t);
@@ -285,5 +404,6 @@ export const drawBuilding = (g: Iso, type: BuildingId, level: number, x: number,
 const HEIGHT: Record<BuildingId, readonly number[]> = {
   house: [0.6, 1, 1.5], park: [0.5, 0.5, 0.5], cafe: [0.5, 0.9, 1.3], farm: [0.6, 0.7, 0.7], market: [0.7, 0.8, 1],
   tower: [1.9, 3, 4.1], wheel: [1.4, 1.9, 2.4], stadium: [0.4, 0.5, 0.6], observatory: [0.7, 0.9, 1.1],
+  playground: [0.8], fountain: [0.9], stage: [0.9], pool: [0.4], balloon: [1.3], statue: [1.3],
 };
 export const buildingHeight = (type: BuildingId, level: number): number => HEIGHT[type][level - 1]!;

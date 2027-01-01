@@ -1,6 +1,7 @@
 import { CITY_SIZE, blockCell, blockOf, lotAt, lotCell } from '../../game/city';
 import type { CitySnapshot } from '../../game/city';
-import type { ProjectId } from '../../game/state';
+import type { MachineId, ProjectId } from '../../game/state';
+import { MATERIAL_COLOR } from '../scene/canvas';
 import type { Ctx } from '../scene/canvas';
 import { buildingHeight, drawBuilding, person, tree } from './buildings';
 import { AREAS, MAX_PADS, cart, drawAirport, drawFields, drawPads, drawPlane, drawQuay, drawRails, drawRocket, drawSite, fleetItems, fleetOf } from './fleet';
@@ -17,6 +18,9 @@ const PAINT = ['#e0574b', '#5aa2f5', '#ffb224', '#f4f5f7', '#6ad08f', '#a78bf0',
 const SPARKS = ['#ffb224', '#6ff0c2', '#5aa2f5', '#ff7a8a', '#f4f5f7'] as const;
 const GROW_S = 0.9;
 
+/** Bewohner mit einem offenen Auftrag. slot ist der Platz in der Auftragsliste. */
+export interface Caller { slot: number; exercise: MachineId }
+
 /** 0 am Tag, 1 in der Nacht, mit Dämmerung. hour darf Bruchteile haben. */
 export const nightAt = (hour: number): number =>
   hour < 5 || hour >= 21 ? 1 : hour < 7 ? (7 - hour) / 2 : hour < 18 ? 0 : (hour - 18) / 3;
@@ -32,11 +36,15 @@ export class CityScene {
   private still: Array<Item & { x: number; y: number }> = [];
   private readonly growing = new Map<number, number>();
   private time = 0;
+  private callers: Caller[] = [];
+  /** Zuletzt gezeichnete Sprechblasen, zum Antippen. */
+  private bubbles: Array<{ slot: number; x: number; y: number; r: number }> = [];
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /** festive: Heute ist das Tagesziel geschafft, dann gibt es Feuerwerk und Raketenstarts. */
-  update(city: CitySnapshot, festive: boolean): void {
+  update(city: CitySnapshot, festive: boolean, callers: Caller[]): void {
     this.festive = festive;
+    this.callers = callers;
     const same = this.city && JSON.stringify(this.city) === JSON.stringify(city);
     this.city = city;
     if (same) return;
@@ -129,6 +137,11 @@ export class CityScene {
     return null;
   }
 
+  /** Auftrag, dessen Sprechblase hier liegt. */
+  callerUnder(px: number, py: number): number | null {
+    return this.bubbles.find((b) => Math.hypot(px - b.x, py - b.y) < Math.max(18, b.r * 1.2))?.slot ?? null;
+  }
+
   draw(ctx: Ctx, w: number, h: number, dt: number, camera: Camera, hour: number, selected: number | null = null, marks = false): void {
     const { city } = this;
     if (!city) return;
@@ -186,6 +199,9 @@ export class CityScene {
     for (let n = 0; n < Math.min(fleet.rocket, MAX_PADS); n++) drawRocket(g, t, n, this.festive && !this.calm);
     const planes = Math.min(fleet.plane, 3);
     for (let n = 0; n < planes; n++) drawPlane(g, t, n, planes);
+    // Beim Bauen stören die Sprechblasen nur.
+    if (selected === null) this.drawCallers(g, city, t);
+    else this.bubbles = [];
     if (this.festive && !this.calm) this.drawFireworks(ctx, w, h, t);
   }
 
@@ -251,6 +267,32 @@ export class CityScene {
     const { x, y } = lotCell(lot);
     const o = 0.02 + Math.sin(t * 5) * 0.03;
     g.stroke([[x - o, y - o], [x + 1 + o, y - o], [x + 1 + o, y + 1 + o], [x - o, y + 1 + o], [x - o, y - o]], 0.13, '#ffb224');
+  }
+
+  /** Wer einen Auftrag hat, steht winkend am Gehweg und ruft nach dir. */
+  private drawCallers(g: Iso, city: CitySnapshot, t: number): void {
+    const { ctx } = g;
+    this.bubbles = this.callers.map(({ slot, exercise }) => {
+      const corner = blockCell(city.blocks[slot + 1]!);
+      const [x, y] = [corner.x + 3.08, corner.y + 3.08];
+      person(g, x, y, MATERIAL_COLOR[exercise]);
+      g.stroke([[x, y, 0.14], [x + 0.08, y - 0.08, 0.24 + Math.sin(t * 7 + slot) * 0.03]], 0.03, g.tone('#f0c49a'));
+      const r = Math.min(16, Math.max(9, g.scale * 0.36));
+      const [sx, sy] = [g.sx(x, y), g.sy(x, y, 0.3) - r * 1.5 - Math.abs(Math.sin(t * 2.5 + slot)) * r * 0.25];
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.moveTo(sx - r * 0.35, sy + r * 0.85);
+      ctx.lineTo(sx, sy + r * 1.45);
+      ctx.lineTo(sx + r * 0.35, sy + r * 0.85);
+      ctx.fill();
+      ctx.fillStyle = '#d9503f';
+      ctx.beginPath();
+      ctx.roundRect(sx - r * 0.13, sy - r * 0.6, r * 0.26, r * 0.72, r * 0.1);
+      ctx.arc(sx, sy + r * 0.42, r * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+      return { slot, x: sx, y: sy, r };
+    });
   }
 
   private drawFireworks(ctx: Ctx, w: number, h: number, t: number): void {

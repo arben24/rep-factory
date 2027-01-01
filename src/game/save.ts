@@ -1,8 +1,9 @@
 import { CONFIG } from '../config';
 import { EXERCISE_IDS } from '../counter/types';
 import { ACHIEVEMENTS } from './achievements';
-import { LOT_COUNT } from './city';
-import { BUILDING_IDS, newGame, noCounts, noMaterials } from './state';
+import { LOT_COUNT, maxLevel } from './city';
+import { QUEST_SLOTS } from './quests';
+import { BUILDING_IDS, GIFT_IDS, MACHINE_IDS, newGame, noCounts, noGifts, noMaterials } from './state';
 import type { GameState } from './state';
 
 const KEY = 'repfactory-save';
@@ -83,10 +84,26 @@ export function parseSave(text: string): GameState {
   for (const [key, lot] of Object.entries(city)) {
     const index = Number(key);
     if (!isCount(index) || index >= LOT_COUNT || !isObject(lot)) return fail('Grundstück');
-    const type = BUILDING_IDS.find((id) => id === lot.type);
-    if (!type || !isCount(lot.level) || lot.level < 1 || lot.level > CONFIG.game.city.maxLevel) return fail('Gebäude');
+    const type = [...BUILDING_IDS, ...GIFT_IDS].find((id) => id === lot.type);
+    if (!type || !isCount(lot.level) || lot.level < 1 || lot.level > maxLevel(type)) return fail('Gebäude');
     state.city[index] = { type, level: lot.level };
   }
+  // Auch Aufträge kamen erst später dazu.
+  const { quests = [], questSerial = 0, questsDone = 0, questBricks = 0 } = raw;
+  if (!Array.isArray(quests) || quests.length > QUEST_SLOTS) return fail('Aufträge');
+  if (!isCount(questSerial) || !isCount(questsDone) || !isCount(questBricks)) return fail('Aufträge');
+  state.quests = quests.map((q: unknown) => {
+    if (!isObject(q)) return fail('Auftrag');
+    const exercise = MACHINE_IDS.find((id) => id === q.exercise);
+    const kind = (['total', 'set', 'steam'] as const).find((k) => k === q.kind);
+    const gift = GIFT_IDS.find((id) => id === q.gift) ?? null;
+    if (!exercise || !kind || (q.gift !== null && gift === null)) return fail('Auftrag');
+    if (!isCount(q.serial) || !isCount(q.goal) || q.goal < 1 || !isCount(q.done)) return fail('Auftrag');
+    if (!(q.finishedOn === null || isDay(q.finishedOn))) return fail('Auftrag');
+    return { serial: q.serial, exercise, kind, goal: q.goal, done: q.done, gift, finishedOn: q.finishedOn };
+  });
+  Object.assign(state, { questSerial, questsDone, questBricks });
+  state.gifts = read(noGifts(), raw.gifts ?? {}, isCount, 'Geschenke');
   return state;
 }
 

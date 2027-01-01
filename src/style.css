@@ -81,6 +81,24 @@ input[type='checkbox'], input[type='radio'] { display: inline-block; width: 1.3r
 
 .reward { margin: 0.6rem 0 0; color: #c6cfda; font-size: 0.92rem; }
 
+/* Aufträge */
+#quests { display: grid; gap: 0.6rem; }
+.quest { display: grid; grid-template-columns: 3.6rem 1fr; gap: 0.8rem; padding: 0.7rem; border-radius: 10px; background: var(--panel); }
+.quest > svg { width: 100%; }
+.quest .head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; min-height: 2.5rem; }
+.quest > div { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+.quest .who { font-size: 0.95rem; }
+.quest p.wish { margin: 0; color: #c6cfda; font-size: 0.92rem; line-height: 1.35; }
+.quest .task { margin-top: 0.15rem; font-size: 1.1rem; }
+.quest .gate { flex-wrap: nowrap; }
+.quest .gate > :first-child { flex-basis: auto; }
+.quest .reward-line { color: #6ff0c2; font-size: 0.92rem; }
+.quest .swap { min-height: 2.5rem; font-size: 0.9rem; }
+.quest.finished { box-shadow: inset 0 0 0 2px #6ff0c2; }
+#city-panel .quest { margin-top: 0.6rem; padding: 0; }
+#plan-quests { margin: 0 0 0.8rem; color: #6ff0c2; font-size: 0.95rem; }
+#plan-quests:empty { display: none; }
+
 /* Stadt */
 #town { margin: 1rem 0.6rem 0; border: 4px solid #46515f; border-radius: 10px; overflow: hidden; background: var(--panel); }
 #town-canvas { display: block; width: 100%; height: 14rem; cursor: pointer; }
@@ -114,6 +132,7 @@ input[type='checkbox'], input[type='radio'] { display: inline-block; width: 1.3r
 .choices span { color: #c6cfda; font-size: 0.85rem; line-height: 1.3; }
 .choices .gain { margin-top: auto; color: #6ff0c2; }
 .choices button:disabled { opacity: 1; }
+.choices .gift { border: 2px solid var(--accent); }
 
 /* Dialoge */
 #plan-dialog, #trophy-dialog, #summary-dialog { max-height: 92dvh; overflow: auto; padding: 1.1rem; width: min(32rem, 94vw); }
@@ -159,6 +178,7 @@ legend { padding: 0 0.3rem; color: var(--muted); }
 @keyframes bump { from { transform: scale(1.18); } }
 #exercise { font-size: 1.1rem; font-weight: 700; line-height: 1.2; }
 #target { margin-top: 0.15rem; font-size: 1.1rem; font-weight: 700; color: #6ff0c2; }
+#quest { margin-top: 0.1rem; font-size: 1rem; font-weight: 700; color: var(--accent); }
 #banner {
   position: absolute; bottom: 0.5rem; left: 50%; display: grid; width: min(92%, 30rem); padding: 0.9rem 1rem; gap: 0.2rem;
   border-radius: 12px; background: var(--accent); color: #1b1400; text-align: center; text-shadow: none; transform: translateX(-50%);
@@ -222,8 +242,8 @@ dialog h2 { margin-top: 0; outline: none; }
   #training { flex-direction: row; }
   #panel { width: 15rem; overflow: auto; border-top: 0; border-left: 1px solid var(--line); }
   #stats { grid-template-columns: repeat(2, 1fr); }
-  #count, #count.long { font-size: 20vh; }
-  #exercise, #target { font-size: 0.95rem; }
+  #count, #count.long { font-size: 14vh; }
+  #exercise, #target, #quest { font-size: 0.95rem; }
 }
 
 /* Schmale Handys */

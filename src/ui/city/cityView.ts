@@ -1,11 +1,12 @@
 import { CONFIG } from '../../config';
-import { CITY_SIZE, cityResidents, isUnlocked, levelCost, lotCell, lotResidents } from '../../game/city';
+import { CITY_SIZE, cityResidents, isUnlocked, levelCost, lotCell, lotResidents, lotValue, maxLevel } from '../../game/city';
 import type { CitySnapshot } from '../../game/city';
 import type { GameSnapshot } from '../../game/game';
-import { BUILDING_IDS } from '../../game/state';
-import type { BuildingId } from '../../game/state';
+import { BUILDING_IDS, GIFT_IDS, isGift } from '../../game/state';
+import type { BuildingId, Quest } from '../../game/state';
 import { formatNumber } from '../format';
 import { prepare } from '../scene/canvas';
+import { questCard } from '../quests';
 import { BUILDING_TEXT, brickText, projectName, rankName } from '../texts';
 import { buildingHeight, drawBuilding } from './buildings';
 import type { Camera, CityScene } from './cityScene';
@@ -16,7 +17,12 @@ export interface CityActions {
   build(lot: number, id: BuildingId): boolean;
   extend(lot: number): boolean;
   demolish(lot: number): boolean;
+  swapQuest(slot: number): boolean;
 }
+
+/** Geschenke, die noch aufgestellt werden können. */
+const waiting = (city: CitySnapshot) => GIFT_IDS.filter((id) => city.gifts[id] > 0);
+const canBuild = (city: CitySnapshot): boolean => city.bricks > 0 || waiting(city).length > 0;
 
 const C = CONFIG.game.city;
 const TAP_PX = 9;
@@ -44,6 +50,9 @@ export class CityView {
   private city: CitySnapshot | null = null;
   private camera: Camera | null = null;
   private selected: number | null = null;
+  private quests: Quest[] = [];
+  /** Platz des gerade gelesenen Auftrags. */
+  private reading: number | null = null;
   private news = '';
   private panelKey = '';
   private lastDraw = 0;
@@ -59,6 +68,7 @@ export class CityView {
   open(): void {
     this.camera = null;
     this.selected = null;
+    this.reading = null;
     this.news = '';
     this.panelKey = '';
     this.pointers.clear();
@@ -67,6 +77,7 @@ export class CityView {
   render(s: GameSnapshot): void {
     const { city } = s;
     this.city = city;
+    this.quests = s.quests;
     this.root.querySelector('#city-rank')!.textContent = rankName(city.rank);
     this.root.querySelector('#city-residents')!.textContent = `${formatNumber(city.residents)} Bewohner`;
     this.root.querySelector('#city-bricks')!.textContent = brickText(city.bricks);
@@ -81,7 +92,7 @@ export class CityView {
     if (!view || !this.city) return;
     this.camera ??= this.scene.fit(view.w, view.h);
     const free = this.selected !== null && !this.city.lots[this.selected];
-    const marks = this.city.bricks > 0 && (this.selected === null || free);
+    const marks = canBuild(this.city) && (this.selected === null || free);
     this.scene.draw(view.ctx, view.w, view.h, dt, this.camera, hourNow(), this.selected, marks);
   }
 
@@ -146,12 +157,20 @@ export class CityView {
   }
 
   private tap(x: number, y: number): void {
+    const caller = this.scene.callerUnder(x, y);
+    if (caller !== null) {
+      this.select(null);
+      this.reading = caller;
+      this.renderPanel(this.city!);
+      return;
+    }
     const lot = this.scene.lotUnder(x, y);
     this.select(lot === this.selected ? null : lot);
   }
 
   private select(lot: number | null): void {
     this.selected = lot;
+    this.reading = null;
     this.news = '';
     if (this.city) this.renderPanel(this.city);
   }
@@ -174,18 +193,25 @@ export class CityView {
   // --- Bedienfeld
 
   private renderPanel(city: CitySnapshot): void {
-    const key = JSON.stringify([city, this.selected, this.news]);
+    const key = JSON.stringify([city, this.selected, this.news, this.reading, this.quests]);
     if (key === this.panelKey) return;
     this.panelKey = key;
     const lot = this.selected;
-    if (lot === null) this.overview(city);
+    const quest = this.reading === null ? undefined : this.quests[this.reading];
+    if (quest) this.request(quest, this.reading!);
+    else if (lot === null) this.overview(city);
     else if (city.lots[lot]) this.details(city, lot);
     else this.choices(city, lot);
   }
 
+  private request(quest: Quest, slot: number): void {
+    this.panel.replaceChildren(this.titleRow('Ein Auftrag für dich'), questCard(quest, () => this.actions.swapQuest(slot)));
+  }
+
   private overview(city: CitySnapshot): void {
     const free = city.blocks.some((b) => [0, 1, 2, 3].some((i) => !city.lots[b * 4 + i]));
-    const title = this.news || (city.bricks === 0 ? 'Der nächste Baustein kommt beim Training'
+    const gift = waiting(city)[0];
+    const title = this.news || (gift ? `Geschenk zum Aufstellen: ${BUILDING_TEXT[gift].levels[0]}` : city.bricks === 0 ? 'Der nächste Baustein kommt beim Training'
       : free ? 'Wo möchtest du bauen?' : 'Tippe auf ein Gebäude, um es auszubauen');
     const lines = [
       city.bricks === 0 ? `${CONFIG.game.city.pointsPerBrick / CONFIG.game.exercises.squat.points} Kniebeugen ergeben einen Baustein.` : '',
@@ -193,20 +219,22 @@ export class CityView {
       city.nextRank !== null ? `Ab ${formatNumber(city.nextRank)} Bewohnern: ${rankName(city.rank + 1)}.` : '',
     ].filter(Boolean);
     this.panel.replaceChildren(heading(title), paragraph(lines.join(' ')));
-    if (city.bricks > 0 && free) this.panel.append(button('Freies Grundstück wählen', () => this.selectFree(), 'primary'));
+    if (canBuild(city) && free) this.panel.append(button('Freies Grundstück wählen', () => this.selectFree(), 'primary'));
   }
 
   private choices(city: CitySnapshot, lot: number): void {
     const list = document.createElement('ul');
     list.className = 'choices';
-    for (const id of BUILDING_IDS) {
+    for (const id of [...waiting(city), ...BUILDING_IDS]) {
+      const gift = isGift(id);
       const unlocked = isUnlocked(city, id);
       const item = document.createElement('li');
       const choice = document.createElement('button');
-      choice.disabled = !unlocked || city.bricks < levelCost(1);
+      if (gift) choice.className = 'gift';
+      choice.disabled = !gift && (!unlocked || city.bricks < levelCost(1));
       choice.append(
-        picture(id, 1, !unlocked), text('b', BUILDING_TEXT[id].levels[0]),
-        text('span', unlocked ? effectText(id, 1) : `Kommt mit: ${projectName(C.buildings[id].projects - 1)}`),
+        picture(id, 1, !unlocked), text('b', BUILDING_TEXT[id].levels[0]!),
+        text('span', gift ? `Geschenk, ${effectText(id, 1)}` : unlocked ? effectText(id, 1) : `Kommt mit: ${projectName(C.buildings[id].projects - 1)}`),
         text('span', unlocked ? this.gain(city, lot, id, 1) : '', 'gain'),
       );
       choice.addEventListener('click', () => this.act(city, lot, () => this.actions.build(lot, id), `${BUILDING_TEXT[id].levels[0]} gebaut`));
@@ -214,7 +242,7 @@ export class CityView {
       list.append(item);
     }
     this.panel.replaceChildren(
-      this.titleRow(city.bricks > 0 ? 'Was soll hier stehen?' : 'Dafür brauchst du einen Baustein'),
+      this.titleRow(canBuild(city) ? 'Was soll hier stehen?' : 'Dafür brauchst du einen Baustein'),
       list,
     );
   }
@@ -225,14 +253,15 @@ export class CityView {
     const now = C.buildings[type].boost > 0 ? effectText(type, level) : `${formatNumber(lotResidents(city.lots, lot))} Bewohner`;
     const row = document.createElement('div');
     row.className = 'row';
-    if (level < C.maxLevel) {
+    const top = maxLevel(type);
+    if (level < top) {
       const cost = levelCost(level + 1);
       const up = button(`Ausbauen: ${brickText(cost)}`, () => this.act(city, lot, () => this.actions.extend(lot), `${names[level]} fertig`, true), 'primary');
       up.disabled = city.bricks < cost;
       row.append(up);
     }
-    row.append(button('Abreißen', () => this.act(city, lot, () => this.actions.demolish(lot), `Abgerissen, ${brickText((level * (level + 1)) / 2)} zurück`)));
-    const next = level < C.maxLevel ? `Danach: ${names[level]}, ${effectText(type, level + 1)} (${this.gain(city, lot, type, level + 1)}).` : 'Vollständig ausgebaut.';
+    row.append(button(isGift(type) ? 'Woanders aufstellen' : 'Abreißen', () => this.act(city, lot, () => this.actions.demolish(lot), isGift(type) ? 'Abgebaut, das Geschenk kannst du neu aufstellen' : `Abgerissen, ${brickText(lotValue(city.lots[lot]!))} zurück`)));
+    const next = isGift(type) ? 'Ein Geschenk deiner Bewohner.' : level < top ? `Danach: ${names[level]}, ${effectText(type, level + 1)} (${this.gain(city, lot, type, level + 1)}).` : 'Vollständig ausgebaut.';
     this.panel.replaceChildren(this.titleRow(`${names[level - 1]}: ${now}`), paragraph(next), row);
   }
 

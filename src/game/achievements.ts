@@ -83,6 +83,11 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     ['steam-500', 'Uhrwerk', '500 Wiederholungen mit vollem Schwung', 500],
   ]),
   ...make('city', (s) => Object.keys(s.city).length, [['city-first', 'Grundstein', 'Das erste Gebäude deiner Stadt', 1]]),
+  ...make('city', (s) => s.questsDone, [
+    ['quest-1', 'Gute Nachbarschaft', 'Den ersten Auftrag erledigt', 1],
+    ['quest-10', 'Auf dich ist Verlass', '10 Aufträge erledigt', 10],
+    ['quest-50', 'Ehrenbürger', '50 Aufträge erledigt', 50],
+  ]),
   ...make('city', residents, [
     ['city-village', 'Dorfplatz', '50 Bewohner in deiner Stadt', 50],
     ['city-small', 'Stadtrecht', '300 Bewohner in deiner Stadt', 300],

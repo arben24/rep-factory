@@ -24,6 +24,7 @@ import { WorkerPose } from './ui/scene/worker';
 import { drawSkeleton } from './ui/skeleton';
 import { Sounds } from './ui/sounds';
 import { CALIBRATION_TEXT, PHASE_TEXT, PROBLEM_TEXT, REJECT_TEXT, amountText, brickText, countText, exerciseName, machineName, projectName } from './ui/texts';
+import { giverOf, liveQuestText, rewardText } from './ui/quests';
 import { voice } from './ui/voice';
 import { keepScreenAwake } from './ui/wakeLock';
 
@@ -190,6 +191,11 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
     banners.unshift({ title, text: `Umgebaut: ab jetzt ${Math.round((CONFIG.game.tierFactor - 1) * 100)} % mehr pro Wiederholung` });
     voice.say(`Umgebaut zur neuen Maschine: ${machineName(machine.id, machine.tier)}`);
   }
+  for (const quest of result.quests) {
+    loud = 'unlock';
+    banners.unshift({ title: 'Auftrag erledigt!', text: `${giverOf(quest).name} sagt danke: ${rewardText(quest)}` });
+    voice.say(`Auftrag erledigt. ${giverOf(quest).name} sagt danke!`);
+  }
   if (result.projectDone !== null) {
     loud = 'unlock';
     const name = projectName(result.projectDone);
@@ -252,6 +258,8 @@ function renderHud(now: number): void {
     setText(el('exercise'), lastSet > 0 ? exerciseName(current) + (current === 'plank' ? '' : ' am Stück') : '');
     setText(el('target'), lastSet > 0 ? nextGoalText(s, current, lastSet) : '');
   }
+  const running = workout ? (resting === null ? step?.exercise : undefined) : lastSet > 0 ? current : undefined;
+  setText(el('quest'), running ? liveQuestText(s.quests, running, tracker.sets.current(running, now)) : '');
   countView.classList.toggle('long', countView.textContent!.length > 3);
   // Zum Einrichten ist das Kamerabild groß, danach gehört der Platz der Fabrik.
   const large = !tracker.calibration.done || problemShown;

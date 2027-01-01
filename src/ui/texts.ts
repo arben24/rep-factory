@@ -77,7 +77,7 @@ const PROJECT_JOB: Record<ProjectId, string> = {
 };
 export const projectJob = (index: number): string => PROJECT_JOB[projectAt(index).id];
 
-export const BUILDING_TEXT: Record<BuildingId, { levels: readonly [string, string, string] }> = {
+export const BUILDING_TEXT: Record<BuildingId, { levels: readonly string[] }> = {
   house: { levels: ['Wohnhaus', 'Reihenhaus', 'Mietshaus'] },
   park: { levels: ['Kleiner Park', 'Teichpark', 'Stadtpark'] },
   cafe: { levels: ['Café', 'Bistro', 'Restaurant'] },
@@ -87,6 +87,12 @@ export const BUILDING_TEXT: Record<BuildingId, { levels: readonly [string, strin
   wheel: { levels: ['Riesenrad', 'Großes Riesenrad', 'Panoramarad'] },
   stadium: { levels: ['Sportplatz', 'Stadion', 'Arena'] },
   observatory: { levels: ['Sternwarte', 'Große Sternwarte', 'Raumzentrum'] },
+  playground: { levels: ['Spielplatz'] },
+  fountain: { levels: ['Brunnen'] },
+  stage: { levels: ['Konzertbühne'] },
+  pool: { levels: ['Freibad'] },
+  balloon: { levels: ['Ballonplatz'] },
+  statue: { levels: ['Denkmal'] },
 };
 const RANKS = ['Siedlung', 'Dorf', 'Kleinstadt', 'Stadt', 'Großstadt', 'Metropole'] as const;
 export const rankName = (rank: number): string => RANKS[rank]!;
@@ -96,5 +102,5 @@ export const brickText = (count: number): string => `${count.toLocaleString('de-
 export function projectReward(index: number): string {
   const fresh = (Object.keys(BUILDING_TEXT) as BuildingId[]).find((id) => CONFIG.game.city.buildings[id].projects === index + 1);
   const land = openBlocks(index + 1).length > openBlocks(index).length;
-  return [land && 'neues Land', fresh && BUILDING_TEXT[fresh].levels[0]].filter(Boolean).join(' und ');
+  return [land && 'neues Land', fresh && BUILDING_TEXT[fresh].levels[0]!].filter(Boolean).join(' und ');
 }

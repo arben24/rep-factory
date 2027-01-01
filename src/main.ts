@@ -1,13 +1,14 @@
 import './style.css';
 import { CONFIG } from './config';
 import { build, demolish, extend } from './game/city';
+import { refreshQuests, swapQuest } from './game/quests';
 import { addRep, buyUpgrade, finishWorkout, snapshot, tierOf } from './game/game';
 import { collectAchievements } from './game/achievements';
 import type { Achievement } from './game/achievements';
 import { loadGame, parseSave, saveGame, serialize } from './game/save';
 import { newGame } from './game/state';
 import { MACHINE_IDS, machineOf, noMaterials } from './game/state';
-import type { GameState, MachineId } from './game/state';
+import type { GameState, MachineId, Quest } from './game/state';
 import { WORKOUTS, WorkoutRun, planSteps } from './game/workout';
 import type { WorkoutPlan } from './game/workout';
 import { sounds, startTraining, stopTraining } from './training';
@@ -19,6 +20,7 @@ import { FactoryView } from './ui/factoryView';
 import { formatNumber } from './ui/format';
 import { prepare } from './ui/scene/canvas';
 import { MATERIAL_TEXT, amountText, brickText, countText, machineName, projectName, rankName } from './ui/texts';
+import { QuestBoard, giverOf, openQuestsText, rewardText } from './ui/quests';
 import { renderTrophies } from './ui/trophies';
 import { voice } from './ui/voice';
 
@@ -39,7 +41,7 @@ let session = newSession();
 function newSession() {
   return {
     energy: 0, bonus: 0, bricks: 0, parts: noMaterials(), projects: [] as number[], rebuilt: [] as MachineId[],
-    achievements: [] as Achievement[], records: new Map<string, string>(),
+    quests: [] as Quest[], achievements: [] as Achievement[], records: new Map<string, string>(),
   };
 }
 
@@ -70,7 +72,15 @@ const cityView = new CityView(el('city'), cityScene, {
   build: (lot, id) => changeCity(() => build(state, lot, id)),
   extend: (lot) => changeCity(() => extend(state, lot)),
   demolish: (lot) => changeCity(() => demolish(state, lot)),
+  swapQuest: swap,
 });
+const questBoard = new QuestBoard(el('quests'), swap);
+function swap(slot: number): boolean {
+  if (!swapQuest(state, slot)) return false;
+  save();
+  render();
+  return true;
+}
 
 function showCity(on: boolean): void {
   inCity = on;
@@ -106,6 +116,7 @@ const host: TrainingHost = {
     const result = addRep(state, exercise, Date.now(), amount, set, tempo);
     session.energy += result.energy;
     session.bricks += result.bricks;
+    session.quests.push(...result.quests);
     session.parts[machineOf(exercise)] += result.parts;
     if (result.rebuilt) session.rebuilt.push(result.rebuilt);
     if (result.projectDone !== null) session.projects.push(result.projectDone);
@@ -142,14 +153,18 @@ function announce(achievements: Achievement[]): void {
 }
 
 function render(): void {
+  if (refreshQuests(state, Date.now())) save();
   const s = snapshot(state, Date.now());
   view.render(s);
-  cityScene.update(s.city, s.points >= s.dailyGoal);
+  questBoard.render(s.quests);
+  const callers = s.quests.flatMap((q, slot) => (q.finishedOn === null ? [{ slot, exercise: q.exercise }] : []));
+  cityScene.update(s.city, s.points >= s.dailyGoal, callers);
   if (inCity) cityView.render(s);
   el('town-title').textContent = `Deine Stadt: ${rankName(s.city.rank)}`;
   el('town-text').textContent = [
     s.city.residents > 0 ? `${formatNumber(s.city.residents)} Bewohner, ${bonusText(s.city)} mehr pro Wiederholung` : 'Hier wohnt noch niemand',
     s.city.bricks > 0 ? `${brickText(s.city.bricks)} zum Bauen` : '',
+    Object.values(s.city.gifts).some((n) => n > 0) ? 'Ein Geschenk wartet auf seinen Platz' : '',
   ].filter(Boolean).join('. ');
   el('city-button').classList.toggle('primary', s.city.bricks > 0);
   el('trophy-count').textContent = String(state.achievements.length);
@@ -158,6 +173,7 @@ function render(): void {
 // --- Training auswählen und starten
 
 function renderPlans(): void {
+  el('plan-quests').textContent = openQuestsText(state.quests);
   el<HTMLInputElement>(state.kneePushups ? 'variant-knees' : 'variant-full').checked = true;
   el('plans').replaceChildren(
     ...WORKOUTS.map((plan) => {
@@ -216,6 +232,7 @@ function showSummary(counts: string): void {
   rows.push(['Hergestellt', parts.join(', ')]);
   if (session.bricks > 0) rows.push(['Für deine Stadt', brickText(session.bricks)]);
   if (session.bonus > 0) rows.push(['Training vollständig geschafft', `+${formatNumber(session.bonus)} Energie`]);
+  for (const quest of session.quests) rows.push([`Auftrag von ${giverOf(quest).name}`, rewardText(quest)]);
   for (const index of session.projects) rows.push([projectName(index), 'Ab in die Stadt']);
   for (const id of new Set(session.rebuilt)) rows.push([machineName(id, tierOf(state, id)), 'Umgebaut']);
   for (const record of session.records.values()) rows.push([record, 'Neuer Rekord']);
@@ -231,7 +248,7 @@ function showSummary(counts: string): void {
       return item;
     }),
   );
-  el('summary-city').hidden = session.bricks === 0;
+  el('summary-city').hidden = session.bricks === 0 && !session.quests.some((q) => q.gift);
   summaryDialog.showModal();
 }
 

@@ -9,6 +9,7 @@ import {
   addRep, buyUpgrade, finishWorkout, goalsThisWeek, isRestDay, nextTier, permanentBonus, projectAt, projectNeeds,
   repYield, snapshot, tierOf, trainingBonus, upgradeCost,
 } from '../src/game/game';
+import { refreshQuests } from '../src/game/quests';
 import { loadGame, parseSave, saveGame, serialize } from '../src/game/save';
 import { newGame, noCounts } from '../src/game/state';
 import type { GameState } from '../src/game/state';
@@ -270,6 +271,7 @@ describe('Spieltempo über 16 Wochen', () => {
     const left: number[] = [];
     for (let n = 0; n < 48; n++) {
       const t = MONDAY + (Math.floor(n / 3) * 7 + (n % 3) * 2) * DAY;
+      refreshQuests(s, t);
       const week = strengthGrows ? Math.floor(n / 3) + 1 : 1;
       const session = [
         ['squat', 3, Math.min(15, 9 + week)],
@@ -295,7 +297,7 @@ describe('Spieltempo über 16 Wochen', () => {
       town.push(residents(s));
       left.push(bricks(s));
     }
-    if (process.env.PACING) console.log('PACING', strengthGrows, 'fertig in Einheit', finished.join(','), '| Ausbau', bought.join(','), '|', JSON.stringify(s.levels), JSON.stringify(s.built), '| Bewohner', town.join(','), '| Bausteine übrig', left.join(','));
+    if (process.env.PACING) console.log('PACING', strengthGrows, 'fertig in Einheit', finished.join(','), '| Ausbau', bought.join(','), '|', JSON.stringify(s.levels), JSON.stringify(s.built), '| Bewohner', town.join(','), '| Bausteine übrig', left.join(','), '| Aufträge', s.questsDone, 'Geschenke', JSON.stringify(s.gifts));
     return { finished, bought, town };
   };
   it.each([true, false])('Projekte werden stetig fertig (Kraft wächst: %s)', (grows) => {

@@ -8,7 +8,30 @@ export const machineOf = (exercise: ExerciseId): MachineId => (exercise === 'kne
 export type ProjectId = 'tractor' | 'locomotive' | 'crane' | 'ship' | 'plane' | 'rocket';
 export const PROJECT_IDS: readonly ProjectId[] = ['tractor', 'locomotive', 'crane', 'ship', 'plane', 'rocket'];
 
-export type BuildingId = 'house' | 'park' | 'cafe' | 'farm' | 'market' | 'tower' | 'wheel' | 'stadium' | 'observatory';
+/** Besondere Gebäude, die es nur als Dank für Aufträge gibt, in dieser Reihenfolge. */
+export type GiftId = 'playground' | 'fountain' | 'stage' | 'pool' | 'balloon' | 'statue';
+export const GIFT_IDS: readonly GiftId[] = ['playground', 'fountain', 'stage', 'pool', 'balloon', 'statue'];
+export type Gifts = Record<GiftId, number>;
+export const noGifts = (): Gifts => ({ playground: 0, fountain: 0, stage: 0, pool: 0, balloon: 0, statue: 0 });
+export const isGift = (id: BuildingId): id is GiftId => (GIFT_IDS as readonly BuildingId[]).includes(id);
+
+/** Auftrag eines Bewohners. */
+export interface Quest {
+  /** Laufende Nummer. Bestimmt auch, wer den Auftrag gibt. */
+  serial: number;
+  /** Liegestütze zählen auch auf den Knien. */
+  exercise: MachineId;
+  /** total: insgesamt, set: am Stück, steam: mit vollem Schwung. */
+  kind: 'total' | 'set' | 'steam';
+  goal: number;
+  done: number;
+  gift: GiftId | null;
+  /** Tag, an dem er erledigt wurde. */
+  finishedOn: string | null;
+}
+
+export type BuildingId = 'house' | 'park' | 'cafe' | 'farm' | 'market' | 'tower' | 'wheel' | 'stadium' | 'observatory' | GiftId;
+/** Gebäude, die Bausteine kosten. */
 export const BUILDING_IDS: readonly BuildingId[] = ['house', 'park', 'cafe', 'farm', 'market', 'tower', 'wheel', 'stadium', 'observatory'];
 /** Ein bebautes Grundstück. */
 export interface Lot { type: BuildingId; level: number }
@@ -45,6 +68,13 @@ export interface GameState {
   lastStarWeek: string | null;
   /** Bebaute Grundstücke nach Nummer. Die verbauten Bausteine ergeben sich daraus. */
   city: Record<number, Lot>;
+  quests: Quest[];
+  questSerial: number;
+  questsDone: number;
+  /** Bausteine aus Aufträgen, zusätzlich zu denen aus Trainingspunkten. */
+  questBricks: number;
+  /** Alle je erhaltenen Geschenke, auch die schon aufgestellten. */
+  gifts: Gifts;
 }
 
 export const newGame = (): GameState => ({
@@ -63,4 +93,9 @@ export const newGame = (): GameState => ({
   stars: 0,
   lastStarWeek: null,
   city: {},
+  quests: [],
+  questSerial: 0,
+  questsDone: 0,
+  questBricks: 0,
+  gifts: noGifts(),
 });

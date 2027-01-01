@@ -2,7 +2,7 @@
 
 Ein Incremental Game, das mit echten Fitnessübungen vor der Handykamera gesteuert wird.
 
-**Stand:** Der Spieler ist der Motor. Nichts läuft von selbst: Jede Übung treibt live eine Maschine an (Kniebeugen die Presse, Hampelmänner den Ofen, Liegestütze den Hammer, Plank den Generator). Die Teile wandern in Bauprojekte vom Traktor bis zur Rakete. Gleichmäßiger Rhythmus bringt bis zu doppelt so viel, Serien am Stück bauen die Maschinen um. Fertige Fahrzeuge fahren in der eigenen Stadt, erschließen Land und schalten Gebäude frei. Gebaut wird mit Bausteinen, die nur aus echten Trainingspunkten entstehen, und die Bewohner machen jede Wiederholung wertvoller. Dazu kommen geführte Trainings und Erfolge. Die Anzeige auf dem Fernseher ist zurückgestellt.
+**Stand:** Der Spieler ist der Motor. Nichts läuft von selbst: Jede Übung treibt live eine Maschine an (Kniebeugen die Presse, Hampelmänner den Ofen, Liegestütze den Hammer, Plank den Generator). Die Teile wandern in Bauprojekte vom Traktor bis zur Rakete. Gleichmäßiger Rhythmus bringt bis zu doppelt so viel, Serien am Stück bauen die Maschinen um. Fertige Fahrzeuge fahren in der eigenen Stadt, erschließen Land und schalten Gebäude frei. Gebaut wird mit Bausteinen, die nur aus echten Trainingspunkten entstehen, und die Bewohner machen jede Wiederholung wertvoller. Die Bewohner vergeben Aufträge, die sich nach den eigenen Rekorden richten und mit Bausteinen oder besonderen Gebäuden belohnen. Dazu kommen geführte Trainings und Erfolge. Die Anzeige auf dem Fernseher ist zurückgestellt.
 
 ## Datenschutz
 
@@ -29,7 +29,7 @@ Beim ersten Start werden die Modelle geladen (15 MB, mit Prüfsumme).
 | `src/counter/` | Kniewinkel, Kalibrierung und Zähler, ohne Browser testbar |
 | `src/game/` | Spiellogik und Spielstand, ohne Browser testbar |
 | `src/training.ts` | Trainingsablauf: verbindet Kamera, Zähler, Spiel und Anzeige |
-| `src/ui/` | Fabrik, Erfolge, Töne, Ansagen, Texte |
+| `src/ui/` | Fabrik, Aufträge, Erfolge, Töne, Ansagen, Texte |
 | `src/ui/scene/` | Zeichnungen: Halle, Maschinen, Bauprojekte, Spielfigur |
 | `src/ui/city/` | Stadt: schräge Draufsicht, Gebäude, Fahrzeuge, Verkehr, Bedienung |
 | `src/config.ts` | alle Schwellwerte und Balancing-Zahlen |

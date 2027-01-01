@@ -6,8 +6,9 @@ import { dayKey, weekDays } from './calendar';
 import { bricksEarned, cityBonus, citySnapshot } from './city';
 import type { CitySnapshot } from './city';
 import { pointsOfDay } from './points';
+import { advanceQuests, questBricks } from './quests';
 import { MACHINE_IDS, PROJECT_IDS, machineOf, noCounts, noMaterials } from './state';
-import type { Counts, GameState, MachineId, Materials, ProjectId } from './state';
+import type { Counts, GameState, MachineId, Materials, ProjectId, Quest } from './state';
 
 const G = CONFIG.game;
 
@@ -101,8 +102,10 @@ export interface RepResult {
   rebuilt: MachineId | null;
   /** Nummer des eben fertig gewordenen Projekts. */
   projectDone: number | null;
-  /** Neu verdiente Bausteine für die Stadt. */
+  /** Neu verdiente Bausteine für die Stadt, auch aus Aufträgen. */
   bricks: number;
+  /** Eben erledigte Aufträge. */
+  quests: Quest[];
   achievements: Achievement[];
 }
 
@@ -133,6 +136,7 @@ export function addRep(s: GameState, exercise: ExerciseId, now: number, amount =
   if (record) s.records[exercise] = set;
   const rebuilt = tierOf(s, machine) > tier ? machine : null;
 
+  const quests = advanceQuests(s, exercise, now, amount, set, tempo);
   const goalReached = before < G.dailyGoal && pointsOn(s, today) >= G.dailyGoal;
   if (goalReached && !isRestDay(s, now)) s.lastGoalDay = today;
   const week = weekDays(now)[0]!;
@@ -143,7 +147,8 @@ export function addRep(s: GameState, exercise: ExerciseId, now: number, amount =
   }
   return {
     parts, energy, goalReached, starEarned, record, rebuilt, projectDone,
-    bricks: bricksEarned(s) - bricksBefore, achievements: collectAchievements(s),
+    bricks: bricksEarned(s) - bricksBefore + quests.reduce((sum, q) => sum + questBricks(q), 0),
+    quests: quests.map((q) => ({ ...q })), achievements: collectAchievements(s),
   };
 }
 
@@ -171,6 +176,7 @@ export interface GameSnapshot {
   records: Counts;
   project: { index: number; needs: Materials; built: Materials };
   city: CitySnapshot;
+  quests: Quest[];
   machines: Array<{
     id: MachineId;
     level: number;
@@ -198,6 +204,7 @@ export function snapshot(s: GameState, now: number): GameSnapshot {
     records: { ...s.records },
     project: { index: s.projectsDone, needs: projectNeeds(s.projectsDone), built: { ...s.built } },
     city: citySnapshot(s),
+    quests: s.quests.map((q) => ({ ...q })),
     machines: MACHINE_IDS.map((id) => {
       const exercise = id === 'pushup' && s.kneePushups ? 'kneePushup' : id;
       const cost = upgradeCost(s, id);

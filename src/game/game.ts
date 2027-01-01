@@ -3,14 +3,16 @@ import type { ExerciseId } from '../counter/types';
 import { collectAchievements } from './achievements';
 import type { Achievement } from './achievements';
 import { dayKey, weekDays } from './calendar';
-import { advanceCare } from './care';
-import type { CareResult } from './care';
-import { bricksEarned, cityBonus, citySnapshot } from './city';
+import { advanceCare, deliver } from './care';
+import type { Cargo, CareResult } from './care';
+import { bricksEarned, cityBonus, citySnapshot, grow } from './city';
 import type { CitySnapshot } from './city';
 import { pointsOfDay } from './points';
 import { advanceQuests, questBricks } from './quests';
+import { RIDES } from './ride';
+import { logSet } from './stats';
 import { MACHINE_IDS, PROJECT_IDS, machineOf, noCounts, noMaterials } from './state';
-import type { Counts, GameState, MachineId, Materials, ProjectId, Quest } from './state';
+import type { Counts, GameState, MachineId, Materials, ProjectId, Quest, RideId } from './state';
 
 const G = CONFIG.game;
 
@@ -94,7 +96,9 @@ export function projectNeeds(index: number): Materials {
 // --- Training
 
 export interface RepResult {
+  /** Bauteile. Auf einer Fahrt entstehen keine, dafür cargo. */
   parts: number;
+  cargo: Cargo | null;
   energy: number;
   goalReached: boolean;
   starEarned: boolean;
@@ -112,15 +116,17 @@ export interface RepResult {
   achievements: Achievement[];
 }
 
-/** Schreibt echte Wiederholungen gut. set ist die Länge der laufenden Serie am Stück, tempo der Schwung. */
-export function addRep(s: GameState, exercise: ExerciseId, now: number, amount = 1, set = amount, tempo = 0): RepResult {
+/** Schreibt echte Wiederholungen gut. set ist die Länge der laufenden Serie am Stück, tempo der Schwung, ride die laufende Fahrt. */
+export function addRep(s: GameState, exercise: ExerciseId, now: number, amount = 1, set = amount, tempo = 0, ride: RideId | null = null): RepResult {
   const machine = machineOf(exercise);
   const today = dayKey(now);
   const before = pointsOn(s, today);
   const bricksBefore = bricksEarned(s);
   const one = repYield(s, exercise, now, tempo);
-  const parts = one.parts * amount;
-  const energy = one.energy * amount;
+  // Wer fährt, steht nicht an der Maschine: keine Bauteile, kein Strom und keine Reparatur, sondern Ladung.
+  const driving = ride !== null && RIDES[ride].exercise === machine ? ride : null;
+  const parts = driving ? 0 : one.parts * amount;
+  const energy = one.energy * amount * (driving === 'rocket' ? G.rides.rocketEnergy : 1);
   s.energy += energy;
   (s.days[today] ??= noCounts())[exercise] += amount;
   if (tempo >= CONFIG.tempo.fullSteam) s.fullSteam += amount;
@@ -130,7 +136,7 @@ export function addRep(s: GameState, exercise: ExerciseId, now: number, amount =
   let projectDone: number | null = null;
   if (MACHINE_IDS.every((id) => s.built[id] >= needs[id])) {
     projectDone = s.projectsDone;
-    s.projectsDone += 1;
+    grow(s, () => { s.projectsDone += 1; });
     s.built = noMaterials();
   }
 
@@ -139,7 +145,9 @@ export function addRep(s: GameState, exercise: ExerciseId, now: number, amount =
   if (record) s.records[exercise] = set;
   const rebuilt = tierOf(s, machine) > tier ? machine : null;
 
-  const care = advanceCare(s, exercise, amount);
+  logSet(s, exercise, today, set);
+  const cargo = driving ? deliver(s, driving, exercise, amount, tempo) : null;
+  const care = driving ? { repaired: [], lightsOn: false } : advanceCare(s, exercise, amount);
   const quests = advanceQuests(s, exercise, now, amount, set, tempo);
   const goalReached = before < G.dailyGoal && pointsOn(s, today) >= G.dailyGoal;
   if (goalReached && !isRestDay(s, now)) s.lastGoalDay = today;
@@ -150,7 +158,7 @@ export function addRep(s: GameState, exercise: ExerciseId, now: number, amount =
     s.lastStarWeek = week;
   }
   return {
-    parts, energy, goalReached, starEarned, record, rebuilt, projectDone,
+    parts, cargo, energy, goalReached, starEarned, record, rebuilt, projectDone,
     bricks: bricksEarned(s) - bricksBefore + quests.reduce((sum, q) => sum + questBricks(q), 0),
     quests: quests.map((q) => ({ ...q })), care, achievements: collectAchievements(s),
   };

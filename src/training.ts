@@ -24,19 +24,19 @@ import { prepare } from './ui/scene/canvas';
 import { Hall } from './ui/scene/hall';
 import type { Stage } from './ui/scene/hall';
 import { RideScene } from './ui/scene/rideScene';
-import { MATERIAL_TEXT, RIDE_TEXT } from './ui/texts';
+import { MATERIAL_TEXT, RIDE_TEXT, cargoName } from './ui/texts';
 import { WorkerPose } from './ui/scene/worker';
 import { drawSkeleton } from './ui/skeleton';
 import { Sounds } from './ui/sounds';
 import { CALIBRATION_TEXT, PHASE_TEXT, PROBLEM_TEXT, REJECT_TEXT, amountText, brickText, countText, exerciseName, machineName, projectName } from './ui/texts';
-import { buildingName, damageName, liveRepairText } from './ui/care';
+import { buildingName, damageName, foodText, liveRepairText } from './ui/care';
 import { giverOf, liveQuestText, rewardText } from './ui/quests';
 import { voice } from './ui/voice';
 import { keepScreenAwake } from './ui/wakeLock';
 
 /** Verbindung zum Spiel. Das Training kennt die Spielregeln selbst nicht. */
 export interface TrainingHost {
-  rep(exercise: ExerciseId, amount: number, set: number, tempo: number): RepResult;
+  rep(exercise: ExerciseId, amount: number, set: number, tempo: number, ride: RideId | null): RepResult;
   workoutDone(): void;
   /** Liefert die Bausteine für die Fahrt. */
   rideDone(id: RideId): number;
@@ -148,7 +148,7 @@ function handle(event: TrackerEvent | null, t: number): void {
     sounds.ready();
     if (workout) announceStep();
     else {
-      const text = ride ? `Los: ${exerciseName(ride.exercise)}!` : 'Bereit, leg los!';
+      const text = ride ? `Los: ${ride.exercise === 'plank' ? 'Plank' : exerciseName(ride.exercise)}!` : 'Bereit, leg los!';
       showNotice(text, false);
       voice.say(text);
     }
@@ -166,7 +166,7 @@ function handle(event: TrackerEvent | null, t: number): void {
   if (event.set === event.amount) recordCelebrated = false;
   const previousRecord = host.snapshot().records[event.exercise];
   const momentum = tempo.add(event.exercise, event.set, t);
-  const result = host.rep(event.exercise, event.amount, event.set, momentum);
+  const result = host.rep(event.exercise, event.amount, event.set, momentum, ride?.id ?? null);
   celebrate(event, result, previousRecord);
   advanceWorkout(event, t);
   advanceRide(event, momentum);
@@ -177,9 +177,10 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
   const isPlank = event.exercise === 'plank';
   const milestone = event.set % 10 === 0;
   // Beim Plank fliegt alle fünf Sekunden eine volle Batterie ins Projekt.
-  const parts = result.parts * (isPlank ? 5 / event.amount : 1);
-  const { name } = MATERIAL_TEXT[machineOf(event.exercise)];
-  if (!isPlank || event.set % 5 === 0) stage.rep(event.exercise, `+${formatNumber(parts)} ${name}`, milestone);
+  const { cargo } = result;
+  const parts = (cargo?.amount ?? result.parts) * (isPlank ? 5 / event.amount : 1);
+  const text = cargo?.full ? 'Speicher voll' : `+${formatNumber(parts)} ${cargo ? cargoName(cargo.ride) : MATERIAL_TEXT[machineOf(event.exercise)].name}`;
+  if (!isPlank || event.set % 5 === 0) stage.rep(event.exercise, text, milestone);
   if (result.bricks > 0) stage.note(`+${brickText(result.bricks)}`);
   countView.classList.remove('bump');
   void countView.offsetWidth; // startet die Animation neu
@@ -223,6 +224,11 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
     loud = 'unlock';
     banners.unshift({ title: 'Das Licht ist wieder an!', text: 'Deine Stadt hat wieder Strom. Lade die Batterie weiter auf' });
     voice.say('Das Licht ist wieder an!');
+  }
+  if (cargo?.relief) {
+    loud = 'unlock';
+    banners.unshift({ title: 'Endlich wieder Essen!', text: 'Deine Bewohner sind satt und helfen wieder voll mit' });
+    voice.say('Deine Bewohner sind wieder satt!');
   }
   if (result.projectDone !== null) {
     loud = 'unlock';
@@ -306,7 +312,7 @@ function renderHud(now: number): void {
     setText(el('target'), ride ? (ride.finished ? 'Am Ziel!' : `noch ${ride.left} bis ans Ziel`) : lastSet > 0 ? nextGoalText(s, current, lastSet) : '');
   }
   const running = workout ? (resting === null ? step?.exercise : undefined) : lastSet > 0 ? current : undefined;
-  setText(el('quest'), running ? [liveRepairText(s.city.damages, running), liveQuestText(s.quests, running, tracker.sets.current(running, now))]
+  setText(el('quest'), running ? [ride ? (s.city.food.need > 0 && ride.id !== 'rocket' ? foodText(s.city.food) : '') : liveRepairText(s.city.damages, running), liveQuestText(s.quests, running, tracker.sets.current(running, now))]
     // Umbrechen nur zwischen den beiden Angaben.
     .filter(Boolean).map((part) => part.replaceAll(' ', '\u00a0')).join(' · ') : '');
   countView.classList.toggle('long', countView.textContent!.length > 3);

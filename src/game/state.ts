@@ -40,13 +40,15 @@ export interface Care {
   day: string | null;
   /** Ladung der Stadtbatterie in Trainingspunkten. */
   power: number;
+  /** Gelagerte Nahrung, gerechnet wie Strom. */
+  food: number;
   /** Angesammelter Verschleiß. Bei 1 geht etwas kaputt. */
   wear: number;
   damages: Damage[];
   serial: number;
   repaired: number;
 }
-export const newCare = (): Care => ({ day: null, power: 0, wear: 0, damages: [], serial: 0, repaired: 0 });
+export const newCare = (): Care => ({ day: null, power: 0, food: 0, wear: 0, damages: [], serial: 0, repaired: 0 });
 
 /** Fahrten, bei denen eine Übung das Fahrzeug durch die Stadt bewegt. */
 export type RideId = 'tractor' | 'train' | 'ship' | 'rocket';
@@ -68,6 +70,9 @@ export type Materials = Record<MachineId, number>;
 export const noCounts = (): Counts => ({ squat: 0, jumpingJack: 0, kneePushup: 0, pushup: 0, plank: 0 });
 export const noMaterials = (): Materials => ({ squat: 0, jumpingJack: 0, pushup: 0, plank: 0 });
 
+/** Was von einem Tag für die Statistik bleibt, zusätzlich zu den Wiederholungen. */
+export interface DayLog { /** Längste Serie am Stück. */ best: Counts; residents: number }
+
 export interface GameState {
   version: 3;
   /** Währung für den Ausbau der Maschinen. Entsteht nur durch Training. */
@@ -79,6 +84,8 @@ export interface GameState {
   built: Materials;
   /** Wiederholungen je Kalendertag, beim Plank Sekunden. */
   days: Record<string, Counts>;
+  /** Gibt es erst seit der Statistik, ältere Tage fehlen. */
+  log: Record<string, DayLog>;
   /** Längste Serie am Stück je Übung. */
   records: Counts;
   achievements: string[];
@@ -114,6 +121,7 @@ export const newGame = (): GameState => ({
   projectsDone: 0,
   built: noMaterials(),
   days: {},
+  log: {},
   records: noCounts(),
   achievements: [],
   workouts: 0,

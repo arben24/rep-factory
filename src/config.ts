@@ -274,7 +274,25 @@ export const CONFIG = {
       repair: { squat: [5, 15], jumpingJack: [8, 30], pushup: [2, 8], plank: [8, 40] },
       levelExtra: 0.25,
     },
-    /** Fahrten durch die Stadt, angetrieben von einer Übung. */
+    /**
+     * Nahrung für die Bewohner. Sie entsteht nur auf Fahrten, in Trainingspunkten mal charge gerechnet.
+     * Eine Traktorfahrt füllt den Speicher fast, eine bis zwei Fahrten pro Woche reichen also.
+     */
+    food: {
+      needBase: 3,
+      needPerRoot: 0.2,
+      needMax: 20,
+      /** So viele Tage reicht der volle Speicher. Jede Stufe eines Bauernhofs verlängert das. */
+      storeDays: 7,
+      /** Anfangsvorrat in Tagen. Nicht voll, damit schon die erste Fahrt etwas bringt. */
+      startDays: 3,
+      extraDaysPerLevel: 0.5,
+      extraDaysMax: 3,
+      charge: { tractor: 3, train: 2, ship: 3, rocket: 0 },
+      /** Hungrig helfen die Bewohner nur noch so viel mit. */
+      hungryBonus: 0.5,
+    },
+    /** Fahrten durch die Stadt, angetrieben von einer Übung. Dabei entstehen keine Bauteile. */
     rides: {
       /** Länge: Vielfaches des Rekords am Stück, begrenzt auf [min, max]. Pausen sind erlaubt. */
       share: 1.5,
@@ -284,6 +302,8 @@ export const CONFIG = {
       stops: 4,
       /** Bausteine für die erste Fahrt des Tages. */
       bricks: 2,
+      /** Die Rakete bringt keine Nahrung, sondern Forschung: so viel mehr Energie. */
+      rocketEnergy: 1.5,
     },
     /** Aufträge der Bewohner. Der Umfang richtet sich nach dem eigenen Rekord am Stück. */
     quests: {

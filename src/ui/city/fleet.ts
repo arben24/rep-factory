@@ -217,11 +217,12 @@ function containers(): Item {
 const SEA_WAY = 48;
 const SHIP_Y = 25.2;
 /** Gefahrene Strecke auf See und ihre Bojen. */
-const VOYAGE = { from: -8, length: 34 };
-const BUOYS = ['#e0463a', '#3c9d54', '#ffc63a', '#f4f5f7'] as const;
+const VOYAGE = { from: -21, length: 28 };
+const BUOYS = ['#e0463a', '#3c9d54', '#ffc63a'] as const;
+const LEGS = BUOYS.length + 1;
 function buoys(at: number): Item[] {
   return BUOYS.map((color, i) => {
-    const x = VOYAGE.from + (VOYAGE.length * (i + 1)) / BUOYS.length;
+    const x = VOYAGE.from + (VOYAGE.length * (i + 1)) / LEGS;
     const y = SHIP_Y + 1.5;
     return {
       depth: x + y,
@@ -230,7 +231,7 @@ function buoys(at: number): Item[] {
         g.round(x, y, 0.3, '#8fd0e0', -0.35);
         g.cylinder(x, y, 0.15, z, z + 0.2, color);
         g.cylinder(x, y, 0.07, z + 0.2, z + 0.62, color);
-        g.lamp(x, y, z + 0.72, 0.09, at >= (i + 1) / BUOYS.length ? '#6ff0c2' : '#fff3b8');
+        g.lamp(x, y, z + 0.72, 0.09, at >= (i + 1) / LEGS ? '#6ff0c2' : '#fff3b8');
       },
     };
   });

@@ -1,6 +1,6 @@
 import { CONFIG } from '../config';
 import type { ExerciseId } from '../counter/types';
-import type { CitySnapshot, PowerView } from '../game/city';
+import type { CitySnapshot, SupplyView } from '../game/city';
 import { machineOf } from '../game/state';
 import type { Damage, MachineId } from '../game/state';
 import { MATERIAL_COLOR } from './scene/canvas';
@@ -23,13 +23,15 @@ export function buildingName(lots: CitySnapshot['lots'], lot: number): string {
   return building ? BUILDING_TEXT[building.type].levels[building.level - 1]! : '';
 }
 
-export const powerText = ({ on, days }: PowerView): string =>
-  !on ? 'Stromausfall' : days <= 1 ? 'Strom nur noch heute' : days === 2 ? 'Strom bis morgen' : days === 3 ? 'Strom bis übermorgen' : `Strom für ${days} Tage`;
+const lasting = (what: string, days: number): string =>
+  days <= 1 ? `${what} nur noch heute` : days === 2 ? `${what} bis morgen` : days === 3 ? `${what} bis übermorgen` : `${what} für ${days} Tage`;
+export const powerText = ({ on, days }: SupplyView): string => (on ? lasting('Strom', days) : 'Stromausfall');
+export const foodText = ({ on, days }: SupplyView): string => (on ? lasting('Nahrung', days) : 'Der Speicher ist leer');
 
-/** Batterie mit einem Feld pro Tag. */
-export function battery({ level, on }: PowerView): HTMLElement {
+/** Füllstand: Strom als Batterie, Nahrung als Korb. */
+export function gauge({ level, on }: SupplyView, kind: 'battery' | 'basket'): HTMLElement {
   const view = document.createElement('span');
-  view.className = `battery${on ? (level > 0.4 ? '' : ' low') : ' empty'}`;
+  view.className = `gauge ${kind}${on ? (level > 0.4 ? '' : ' low') : ' empty'}`;
   view.setAttribute('aria-hidden', 'true');
   const fill = document.createElement('i');
   fill.style.width = `${level * 100}%`;
@@ -40,20 +42,37 @@ export function battery({ level, on }: PowerView): HTMLElement {
 const squats = (points: number): string => amountText('squat', Math.ceil(points / CONFIG.game.exercises.squat.points));
 const plankSeconds = (points: number): string => amountText('plank', Math.ceil(points / (CONFIG.game.exercises.plank.points * K.plankCharge)));
 
-function powerCard(power: PowerView): HTMLElement {
+function powerCard(power: SupplyView): HTMLElement {
   const card = document.createElement('article');
   card.className = power.on ? 'care-power' : 'care-power out';
   const head = document.createElement('div');
   head.className = 'head';
   const title = document.createElement('b');
   title.textContent = powerText(power);
-  head.append(battery(power), title);
+  head.append(gauge(power, 'battery'), title);
   const text = document.createElement('p');
   const missing = power.capacity * (1 - power.level);
   text.textContent = [
     power.on ? '' : 'Im Dunkeln helfen die Bewohner nur halb so viel mit. Schon deine erste Wiederholung macht das Licht wieder an.',
     `Die Stadt verbraucht am Tag so viel, wie ${squats(power.need)} liefern.`,
     missing < 1 ? 'Die Batterie ist voll.' : `Voll ist die Batterie nach ${squats(missing)} oder ${plankSeconds(missing)}.`,
+  ].filter(Boolean).join(' ');
+  card.append(head, text);
+  return card;
+}
+
+function foodCard(food: SupplyView): HTMLElement {
+  const card = document.createElement('article');
+  card.className = food.on ? 'care-power' : 'care-power out';
+  const head = document.createElement('div');
+  head.className = 'head';
+  const title = document.createElement('b');
+  title.textContent = foodText(food);
+  head.append(gauge(food, 'basket'), title);
+  const text = document.createElement('p');
+  text.textContent = [
+    food.on ? '' : 'Hungrige Bewohner helfen nur halb so viel mit.',
+    food.level > 0.99 ? 'Der Speicher ist voll.' : 'Nachschub holst du mit dem Traktor, später auch mit Zug und Schiff. Tippe dafür auf „Training starten“.',
   ].filter(Boolean).join(' ');
   card.append(head, text);
   return card;
@@ -91,8 +110,8 @@ export const openRepairsText = (damages: readonly Damage[]): string =>
   damages.length === 0 ? '' : `Reparaturen: ${damages.map((d) => amountText(d.exercise, d.goal - d.done)).join(', ')}`;
 
 /** Überschrift, die sagt, wie es der Stadt geht. */
-export const careTitle = ({ power, damages }: CitySnapshot): string =>
-  !power.on ? 'Deine Stadt sitzt im Dunkeln' : damages.length > 0 ? 'Deine Stadt braucht dich' : 'In deiner Stadt läuft alles';
+export const careTitle = ({ power, food, damages }: CitySnapshot): string =>
+  !power.on ? 'Deine Stadt sitzt im Dunkeln' : !food.on ? 'Deine Bewohner haben Hunger' : damages.length > 0 ? 'Deine Stadt braucht dich' : 'In deiner Stadt läuft alles';
 
 /** Zustand der Stadt auf der Startseite. Baut nur neu auf, wenn sich etwas geändert hat. */
 export class CareBoard {
@@ -100,14 +119,15 @@ export class CareBoard {
   constructor(private readonly root: HTMLElement, private readonly onSwap: (lot: number) => void) {}
 
   render(city: CitySnapshot): void {
-    const { power, damages, lots } = city;
-    const key = JSON.stringify([power, damages, damages.map((d) => lots[d.lot])]);
+    const { power, food, damages, lots } = city;
+    const key = JSON.stringify([power, food, damages, damages.map((d) => lots[d.lot])]);
     if (key === this.key) return;
     this.key = key;
     this.root.hidden = power.need === 0 && damages.length === 0;
     this.root.querySelector('h2')!.textContent = careTitle(city);
     this.root.querySelector('div')!.replaceChildren(
       ...(power.need > 0 ? [powerCard(power)] : []),
+      ...(food.need > 0 ? [foodCard(food)] : []),
       ...damages.map((d) => repairCard(d, buildingName(lots, d.lot), () => this.onSwap(d.lot))),
     );
   }

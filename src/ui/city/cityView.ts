@@ -6,7 +6,7 @@ import { BUILDING_IDS, GIFT_IDS, isGift } from '../../game/state';
 import type { BuildingId, Quest } from '../../game/state';
 import { formatNumber } from '../format';
 import { prepare } from '../scene/canvas';
-import { battery, buildingName, powerText, repairCard } from '../care';
+import { foodText, gauge, buildingName, powerText, repairCard } from '../care';
 import { questCard } from '../quests';
 import { BUILDING_TEXT, brickText, projectName, rankName } from '../texts';
 import { buildingHeight, drawBuilding } from './buildings';
@@ -37,7 +37,9 @@ const effectText = (id: BuildingId, level: number): string => {
   const { residents, boost } = C.buildings[id];
   const { extraDaysPerLevel, wearCutPerLevel } = CONFIG.game.care;
   const days = extraDaysPerLevel * level;
+  const farmDays = CONFIG.game.food.extraDaysPerLevel * level;
   const extra = id === 'storage' ? `, Stadtbatterie hält ${days.toLocaleString('de-DE')} ${days === 1 ? 'Tag' : 'Tage'} länger`
+    : id === 'farm' ? `, Nahrung hält ${farmDays.toLocaleString('de-DE')} ${farmDays === 1 ? 'Tag' : 'Tage'} länger`
     : id === 'firehouse' ? `, ${percent(wearCutPerLevel * level)} weniger Schäden` : '';
   return (boost > 0 ? `${percent(boost * level)} mehr Bewohner im Block` : `${residents[level - 1]} Bewohner`) + extra;
 };
@@ -89,7 +91,11 @@ export class CityView {
     const power = this.root.querySelector<HTMLElement>('#city-power')!;
     power.hidden = city.power.need === 0;
     power.setAttribute('aria-label', powerText(city.power));
-    power.replaceChildren(battery(city.power));
+    power.replaceChildren(gauge(city.power, 'battery'));
+    const food = this.root.querySelector<HTMLElement>('#city-food')!;
+    food.hidden = city.food.need === 0;
+    food.setAttribute('aria-label', foodText(city.food));
+    food.replaceChildren(gauge(city.food, 'basket'));
     const [count, unit] = brickText(city.bricks).split(' ');
     this.root.querySelector('#city-bricks strong')!.textContent = count!;
     this.root.querySelector('#city-bricks span')!.textContent = unit!;
@@ -224,13 +230,14 @@ export class CityView {
     const free = city.blocks.some((b) => [0, 1, 2, 3].some((i) => !city.lots[b * 4 + i]));
     const gift = waiting(city)[0];
     const count = city.damages.length;
-    const title = this.news || (!city.power.on ? 'Stromausfall' : gift ? `Geschenk zum Aufstellen: ${BUILDING_TEXT[gift].levels[0]}` : city.bricks === 0 ? 'Der nächste Baustein kommt beim Training'
+    const title = this.news || (!city.power.on ? 'Stromausfall' : !city.food.on ? 'Deine Bewohner haben Hunger' : gift ? `Geschenk zum Aufstellen: ${BUILDING_TEXT[gift].levels[0]}` : city.bricks === 0 ? 'Der nächste Baustein kommt beim Training'
       : free ? 'Wo möchtest du bauen?' : 'Tippe auf ein Gebäude, um es auszubauen');
-    const calm = city.power.on && count === 0;
+    const calm = city.power.on && city.food.on && count === 0;
     const lines = [
       city.power.on ? '' : 'Ohne Strom helfen die Bewohner nur halb so viel mit. Trainiere, und das Licht geht wieder an.',
+      city.food.on ? '' : 'Hungrig helfen die Bewohner nur halb so viel mit. Fahr den Traktor und bring die Ernte ein.',
       count > 0 ? `${count === 1 ? 'Ein Gebäude ist beschädigt und hilft' : `${count} Gebäude sind beschädigt und helfen`} gerade nicht mit. Tippe auf den Schraubenschlüssel.` : '',
-      calm && city.power.need > 0 ? `${powerText(city.power)}.` : '',
+      calm && city.power.need > 0 ? `${powerText(city.power)}${city.food.need > 0 ? `, ${foodText(city.food)}` : ''}.` : '',
       city.bricks === 0 ? `${CONFIG.game.city.pointsPerBrick / CONFIG.game.exercises.squat.points} Kniebeugen ergeben einen Baustein.` : '',
       !calm ? '' : city.residents > 0 ? `Deine Bewohner helfen mit: ${bonusText(city)} mehr aus jeder Wiederholung.` : 'Bewohner helfen mit und machen jede Wiederholung wertvoller.',
       calm && city.nextRank !== null ? `Ab ${formatNumber(city.nextRank)} Bewohnern: ${rankName(city.rank + 1)}.` : '',

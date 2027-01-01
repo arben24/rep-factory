@@ -3,6 +3,7 @@ import type { ExerciseId } from '../counter/types';
 import { collectAchievements } from './achievements';
 import type { Achievement } from './achievements';
 import { dayKey } from './calendar';
+import { foodNeed, foodDays } from './city';
 import { PROJECT_IDS, machineOf } from './state';
 import type { GameState, MachineId, ProjectId, RideId } from './state';
 
@@ -26,6 +27,15 @@ export function rideGoal(s: GameState, id: RideId): number {
   const record = s.records[exercise === 'pushup' && s.kneePushups ? 'kneePushup' : exercise];
   const [min, max] = R.goal[exercise];
   return Math.round(Math.min(max, Math.max(min, record * R.share)));
+}
+
+/** Für so viele Tage bringt die ganze Fahrt Nahrung. null, wenn sie keine bringt oder niemand welche braucht. */
+export function rideFoodDays(s: GameState, id: RideId): number | null {
+  const need = foodNeed(s);
+  const { exercise } = RIDES[id];
+  const points = CONFIG.game.exercises[exercise === 'pushup' && s.kneePushups ? 'kneePushup' : exercise].points;
+  const food = rideGoal(s, id) * points * CONFIG.game.food.charge[id];
+  return need === 0 || food === 0 ? null : Math.max(1, Math.round(Math.min(foodDays(s), food / need)));
 }
 
 /** Eine laufende Fahrt. Nur die passende Übung bewegt das Fahrzeug. */

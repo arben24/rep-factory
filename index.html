@@ -31,6 +31,14 @@
         <h2></h2>
         <div></div>
       </section>
+      <section id="progress" class="block">
+        <h2>Dein Training</h2>
+        <div>
+          <p id="progress-text"></p>
+          <div id="progress-chart"></div>
+          <button type="button" id="stats-button">Statistik ansehen</button>
+        </div>
+      </section>
       <section class="block">
         <h2>Aufträge aus der Stadt</h2>
         <div id="quests"></div>
@@ -69,8 +77,9 @@
           <p>Trainingspunkte werden zu Bausteinen: 10 Kniebeugen ergeben einen. Damit baust du die Stadt. Ihre Bewohner machen jede Wiederholung dauerhaft wertvoller. Abreißen gibt alle Bausteine zurück.</p>
           <p>Deine Bewohner haben Aufträge für dich. Manche bringen Bausteine extra, andere ein Geschenk, das du kostenlos in die Stadt stellst. Aufträge laufen nie ab. Für einen erledigten kommt am nächsten Tag ein neuer.</p>
           <p>Deine Stadt braucht dich regelmäßig: Jeden Tag verbraucht sie Strom, und ab und zu geht etwas kaputt. Jede Übung lädt die Stadtbatterie, Plank am schnellsten. Voll reicht sie drei Tage. Schäden reparierst du mit der angezeigten Übung. Je größer die Stadt, desto mehr Strom und Reparaturen braucht sie.</p>
+          <p>Sobald der Traktor fertig ist, brauchen die Bewohner auch Nahrung. Ein voller Speicher reicht sieben Tage, mit Bauernhöfen länger. Ein bis zwei Fahrten pro Woche genügen also. Wer hungrig ist, hilft nur halb so viel mit.</p>
           <p>Ohne Strom helfen die Bewohner nur halb so viel mit, und beschädigte Gebäude gar nicht. Zerstört wird nie etwas, und es sammeln sich höchstens vier Schäden an. Später helfen dir Gebäude dabei: Stromspeicher lassen die Batterie länger halten, Feuerwachen verhindern Schäden. Das Training „Stadteinsatz“ erledigt alle Reparaturen auf einmal.</p>
-          <p>Mit fertigen Fahrzeugen kannst du selbst fahren: Kniebeugen bewegen den Traktor, Hampelmänner den Zug, Plank das Schiff, und Liegestütze starten die Rakete. Die Auswahl steht unter „Training starten“. Die erste Fahrt am Tag bringt 2 Bausteine extra.</p>
+          <p>Mit fertigen Fahrzeugen kannst du selbst fahren: Kniebeugen bewegen den Traktor, Hampelmänner den Zug, Plank das Schiff, und Liegestütze starten die Rakete. Dabei entstehen keine Bauteile, und die Batterie lädt nicht. Traktor, Zug und Schiff bringen dafür Nahrung, die Rakete bringt anderthalbmal so viel Energie. Die Auswahl steht unter „Training starten“. Die erste Fahrt am Tag bringt 2 Bausteine extra.</p>
           <p>Gleichmäßiger Rhythmus bringt das Schwungrad auf Touren und bis zu doppelt so viele Teile. Ideal sind etwa 3 Sekunden pro Kniebeuge oder Liegestütz und gut 1 Sekunde pro Hampelmann. Noch schneller bringt nichts extra, also lieber sauber.</p>
           <p>Bei 100 Punkten ist das Tagesziel erreicht, danach sinkt der Bonus. Eine Kniebeuge zählt 2 Punkte, ein Hampelmann 1, ein Liegestütz 3 bis 4, zwei Sekunden Plank 1.</p>
           <p>Der Tag danach ist Ruhetag mit halbem Bonus. Drei Tagesziele in einer Woche bringen einen Stern mit dauerhaft 5 % mehr aus jeder Wiederholung. Nach einer längeren Pause brauchst du nur das Licht wieder anzumachen und ein paar Schäden zu reparieren.</p>
@@ -135,7 +144,7 @@
       <canvas id="city-canvas" role="img" aria-label="Deine Stadt von oben"></canvas>
       <header id="city-top">
         <button id="city-back">Zurück</button>
-        <div><strong><span id="city-rank"></span> <span id="city-power" role="img"></span></strong><span id="city-residents"></span></div>
+        <div><strong><span id="city-rank"></span> <span id="city-power" role="img"></span></strong><div><span id="city-residents"></span> <span id="city-food" role="img"></span></div></div>
         <div id="city-bricks"><strong></strong><span></span></div>
       </header>
       <section id="city-panel" aria-live="polite"></section>
@@ -216,6 +225,12 @@
       <h2 tabindex="-1" autofocus>Erfolge</h2>
       <p id="trophy-summary"></p>
       <ul id="trophies"></ul>
+      <button type="button" class="close primary">Schließen</button>
+    </dialog>
+
+    <dialog id="stats-dialog">
+      <h2 tabindex="-1" autofocus>Training und Fortschritt</h2>
+      <div id="stats-view"></div>
       <button type="button" class="close primary">Schließen</button>
     </dialog>
 

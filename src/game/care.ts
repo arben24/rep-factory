@@ -1,9 +1,9 @@
 import { CONFIG } from '../config';
 import type { ExerciseId } from '../counter/types';
 import { dayKey } from './calendar';
-import { citySize, dailyNeed, powerCapacity, powered, wearCut } from './city';
+import { citySize, dailyNeed, fed, foodCapacity, foodNeed, powerCapacity, powered, wearCut } from './city';
 import { MACHINE_IDS, machineOf } from './state';
-import type { Damage, GameState, MachineId } from './state';
+import type { Damage, GameState, MachineId, RideId } from './state';
 
 const K = CONFIG.game.care;
 /** Mehr Tage werden nicht nachgeholt, das Ergebnis wäre dasselbe. */
@@ -40,13 +40,14 @@ function breakSomething(s: GameState): void {
   care.damages.push({ lot, exercise, goal: repairGoal(s, exercise, s.city[lot]!.level), done: 0 });
 }
 
-/** Holt die vergangenen Kalendertage nach: Strom wird verbraucht, und manches geht kaputt. Es wird nie etwas zerstört. */
+/** Holt die vergangenen Kalendertage nach: Strom und Nahrung werden verbraucht, und manches geht kaputt. Es wird nie etwas zerstört. */
 export function passDays(s: GameState, now: number): boolean {
   const { care } = s;
   const today = dayKey(now);
   if (care.day === null) {
     care.day = today;
     care.power = powerCapacity(s);
+    care.food = foodCapacity(s);
     return true;
   }
   if (care.day >= today) return false;
@@ -54,6 +55,7 @@ export function passDays(s: GameState, now: number): boolean {
   while (days < MAX_DAYS && dayKey(now, -days) > care.day) days += 1;
   for (let i = 0; i < days; i++) {
     care.power = Math.max(0, care.power - dailyNeed(s));
+    care.food = Math.max(0, care.food - foodNeed(s));
     const size = citySize(s);
     care.wear += wearPerDay(size) * (1 - wearCut(s));
     while (care.wear >= 1) {
@@ -100,4 +102,28 @@ export function advanceCare(s: GameState, exercise: ExerciseId, amount: number):
     }
   }
   return { repaired, lightsOn: dark && powered(s) };
+}
+
+/** Was eine Wiederholung auf einer Fahrt geladen hat. */
+export interface Cargo {
+  ride: RideId;
+  /** Nahrung, bei der Rakete Treibstoff. */
+  amount: number;
+  /** Der Speicher ist voll, mehr passt nicht hinein. */
+  full: boolean;
+  /** Mit dieser Lieferung hatten die Bewohner wieder zu essen. */
+  relief: boolean;
+}
+
+/** Ertrag einer Fahrt je Wiederholung. Schwung zählt so viel wie beim Fahren, die ganze Fahrt bringt also immer gleich viel. */
+export function deliver(s: GameState, ride: RideId, exercise: ExerciseId, amount: number, tempo: number): Cargo {
+  const points = amount * CONFIG.game.exercises[exercise].points * (1 + tempo * CONFIG.game.rides.tempoBoost);
+  const charge = CONFIG.game.food.charge[ride];
+  if (charge === 0) return { ride, amount: points, full: false, relief: false };
+  const hungry = !fed(s);
+  const { care } = s;
+  const capacity = foodCapacity(s);
+  const full = foodNeed(s) > 0 && care.food >= capacity;
+  care.food = Math.max(care.food, Math.min(capacity, care.food + points * charge));
+  return { ride, amount: points * charge, full, relief: hungry && fed(s) };
 }

@@ -78,10 +78,7 @@ export const isUnlocked = (s: Pick<GameState, 'projectsDone'>, id: BuildingId): 
 export function build(s: GameState, lot: number, id: BuildingId): boolean {
   if (s.city[lot] || !openBlocks(s.projectsDone).includes(blockOf(lot))) return false;
   if (isGift(id) ? giftsLeft(s)[id] === 0 : !isUnlocked(s, id) || bricks(s) < levelCost(1)) return false;
-  const connected = dailyNeed(s) > 0;
-  s.city[lot] = { type: id, level: 1 };
-  // Der Anschluss ans Stromnetz beginnt mit voller Batterie.
-  if (!connected && dailyNeed(s) > 0) s.care.power = powerCapacity(s);
+  grow(s, () => { s.city[lot] = { type: id, level: 1 }; });
   return true;
 }
 
@@ -124,9 +121,10 @@ export const residents = (s: GameState): number => cityResidents(s.city);
 
 /** Faktor: Die Bewohner helfen mit. Wächst immer langsamer, damit dein Training das Wichtigste bleibt. */
 export function cityBonus(s: GameState): number {
-  // Beschädigte Gebäude zählen nicht, und im Dunkeln hilft es sich schlecht.
+  // Beschädigte Gebäude zählen nicht, und im Dunkeln oder mit leerem Magen hilft es sich schlecht.
   const working = Object.fromEntries(Object.entries(s.city).filter(([lot]) => !isDamaged(s, Number(lot))));
-  return 1 + Math.sqrt(cityResidents(working)) * C.bonusPerRoot * (powered(s) ? 1 : CONFIG.game.care.darkBonus);
+  return 1 + Math.sqrt(cityResidents(working)) * C.bonusPerRoot
+    * (powered(s) ? 1 : CONFIG.game.care.darkBonus) * (fed(s) ? 1 : CONFIG.game.food.hungryBonus);
 }
 
 // --- Erhalt
@@ -156,16 +154,45 @@ export const wearCut = (s: GameState): number =>
 export const powerCapacity = (s: GameState): number => dailyNeed(s) * batteryDays(s);
 export const powered = (s: GameState): boolean => s.care.day === null || dailyNeed(s) === 0 || s.care.power > 0;
 
-export interface PowerView {
+/** Nahrungsbedarf pro Tag. Er beginnt erst mit dem Traktor, vorher könnte ja niemand ernten. */
+export function foodNeed(s: GameState): number {
+  const count = residents(s);
+  if (s.projectsDone < 1 || count === 0 || buildingCount(s) < CONFIG.game.care.powerFrom) return 0;
+  const F = CONFIG.game.food;
+  return Math.min(F.needMax, Math.round(F.needBase + Math.sqrt(count) * F.needPerRoot));
+}
+/** So viele Tage reicht der volle Speicher. */
+export const foodDays = (s: GameState): number => {
+  const F = CONFIG.game.food;
+  return F.storeDays + Math.min(F.extraDaysMax, levelsOf(s, 'farm') * F.extraDaysPerLevel);
+};
+export const foodCapacity = (s: GameState): number => foodNeed(s) * foodDays(s);
+export const foodStart = (s: GameState): number => foodNeed(s) * CONFIG.game.food.startDays;
+export const fed = (s: GameState): boolean => s.care.day === null || foodNeed(s) === 0 || s.care.food > 0;
+
+/** Ändert die Stadt. Was sie dadurch zum ersten Mal braucht, ist anfangs da: eine volle Batterie und etwas Nahrung. */
+export function grow(s: GameState, change: () => void): void {
+  const [power, food] = [dailyNeed(s), foodNeed(s)];
+  change();
+  if (power === 0 && dailyNeed(s) > 0) s.care.power = powerCapacity(s);
+  if (food === 0 && foodNeed(s) > 0) s.care.food = foodStart(s);
+}
+
+/** Zustand eines Vorrats: Strom in der Batterie oder Nahrung im Speicher. */
+export interface SupplyView {
   on: boolean;
-  /** Ladung der Batterie, 0 bis 1. */
+  /** Füllung, 0 bis 1. */
   level: number;
-  /** So viele Tage reicht sie noch, aufgerundet. */
+  /** So viele Tage reicht er noch, aufgerundet. */
   days: number;
-  /** Verbrauch pro Tag in Trainingspunkten, 0 solange die Stadt noch keinen Strom braucht. */
+  /** Verbrauch pro Tag in Trainingspunkten, 0 solange die Stadt nichts davon braucht. */
   need: number;
-  /** Volle Batterie in Trainingspunkten. */
+  /** Voller Vorrat in Trainingspunkten. */
   capacity: number;
+}
+
+function supply(on: boolean, stock: number, need: number, capacity: number): SupplyView {
+  return { on, level: need === 0 ? 1 : Math.min(1, stock / capacity), days: need === 0 || stock <= 0 ? 0 : Math.ceil(stock / need - 1e-9), need, capacity };
 }
 
 /** Nummer des Ortstyps, von der Siedlung bis zur Metropole. */
@@ -182,7 +209,8 @@ export interface CitySnapshot {
   /** Bewohner für den nächsten Ortstyp, null am Ende. */
   nextRank: number | null;
   bonus: number;
-  power: PowerView;
+  power: SupplyView;
+  food: SupplyView;
   damages: Damage[];
   /** Bestimmt, welche Fahrzeuge unterwegs und welche Gebäude frei sind. */
   projectsDone: number;
@@ -191,12 +219,11 @@ export interface CitySnapshot {
 export function citySnapshot(s: GameState): CitySnapshot {
   const count = residents(s);
   const rank = cityRank(count);
-  const need = dailyNeed(s);
-  const level = need === 0 ? 1 : Math.min(1, s.care.power / powerCapacity(s));
   return {
     lots: { ...s.city }, blocks: openBlocks(s.projectsDone), bricks: bricks(s), gifts: giftsLeft(s), residents: count, rank,
     nextRank: C.ranks[rank + 1] ?? null, bonus: cityBonus(s),
-    power: { on: powered(s), level, days: need === 0 || s.care.power <= 0 ? 0 : Math.ceil(s.care.power / need - 1e-9), need, capacity: powerCapacity(s) },
+    power: supply(powered(s), s.care.power, dailyNeed(s), powerCapacity(s)),
+    food: supply(fed(s), s.care.food, foodNeed(s), foodCapacity(s)),
     damages: s.care.damages.map((d) => ({ ...d })), projectsDone: s.projectsDone,
   };
 }

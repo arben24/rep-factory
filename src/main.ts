@@ -6,11 +6,13 @@ import { refreshQuests, swapQuest } from './game/quests';
 import { addRep, buyUpgrade, finishWorkout, snapshot, tierOf } from './game/game';
 import { collectAchievements } from './game/achievements';
 import type { Achievement } from './game/achievements';
+import { dayKey } from './game/calendar';
+import type { GameSnapshot } from './game/game';
 import { loadGame, parseSave, saveGame, serialize } from './game/save';
 import { newGame } from './game/state';
 import { MACHINE_IDS, RIDE_IDS, machineOf, noMaterials } from './game/state';
 import type { Damage, GameState, MachineId, Quest, RideId } from './game/state';
-import { RIDES, RideRun, finishRide, rideGoal, rideOpen, rideProject } from './game/ride';
+import { RIDES, RideRun, finishRide, rideFoodDays, rideGoal, rideOpen, rideProject } from './game/ride';
 import { WORKOUTS, WorkoutRun, planSteps, rescueWorkout } from './game/workout';
 import type { WorkoutPlan, WorkoutStep } from './game/workout';
 import { sounds, startTraining, stopTraining } from './training';
@@ -23,9 +25,11 @@ import { formatNumber } from './ui/format';
 import { prepare } from './ui/scene/canvas';
 import { complete, drawProject } from './ui/scene/projects';
 import { MATERIAL_TEXT, RIDE_TEXT, amountText, brickText, countText, machineName, projectName, rankName } from './ui/texts';
-import { CareBoard, buildingName, damageName, openRepairsText, powerText } from './ui/care';
+import { CareBoard, buildingName, damageName, foodText, openRepairsText, powerText } from './ui/care';
 import { QuestBoard, giverOf, openQuestsText, rewardText } from './ui/quests';
 import { IntroView, introPending } from './ui/intro/introView';
+import { StatsView, previewChart } from './ui/stats';
+import { logCity } from './game/stats';
 import { renderTrophies } from './ui/trophies';
 import { voice } from './ui/voice';
 import { installModel, openMicrophone } from './speech/recognizer';
@@ -50,7 +54,7 @@ let session = newSession();
 
 function newSession() {
   return {
-    energy: 0, bonus: 0, bricks: 0, parts: noMaterials(), projects: [] as number[], rebuilt: [] as MachineId[],
+    energy: 0, bonus: 0, bricks: 0, food: 0, fuel: 0, charged: false, parts: noMaterials(), projects: [] as number[], rebuilt: [] as MachineId[],
     quests: [] as Quest[], repaired: [] as Damage[], rides: [] as Array<{ id: RideId; bricks: number }>, achievements: [] as Achievement[], records: new Map<string, string>(),
   };
 }
@@ -73,6 +77,7 @@ function changeCity(change: () => boolean): boolean {
   if (!change()) return false;
   sounds.start().then(() => sounds.buy(), () => {});
   const fresh = collectAchievements(state);
+  logCity(state, Date.now());
   save();
   render();
   if (fresh.length > 0) announce(fresh);
@@ -158,8 +163,11 @@ function closeIntro(): void {
 
 const host: TrainingHost = {
   snapshot: () => snapshot(state, Date.now()),
-  rep(exercise, amount, set, tempo) {
-    const result = addRep(state, exercise, Date.now(), amount, set, tempo);
+  rep(exercise, amount, set, tempo, ride) {
+    const result = addRep(state, exercise, Date.now(), amount, set, tempo, ride);
+    if (result.cargo?.ride === 'rocket') session.fuel += result.cargo.amount;
+    else if (result.cargo) session.food += result.cargo.amount;
+    else session.charged = true;
     session.energy += result.energy;
     session.bricks += result.bricks;
     session.quests.push(...result.quests);
@@ -215,6 +223,7 @@ function render(): void {
   view.render(s);
   careBoard.render(s.city);
   questBoard.render(s.quests);
+  renderProgress(s);
   const callers = s.quests.flatMap((q, slot) => (q.finishedOn === null ? [{ slot, exercise: q.exercise }] : []));
   cityScene.update(s.city, s.points >= s.dailyGoal, callers);
   if (inCity) cityView.render(s);
@@ -227,6 +236,34 @@ function render(): void {
   el('city-button').classList.toggle('primary', s.city.bricks > 0);
   el('trophy-count').textContent = String(state.achievements.length);
 }
+
+// --- Statistik
+
+const statsDialog = el<HTMLDialogElement>('stats-dialog');
+const statsView = new StatsView(el('stats-view'));
+el('stats-button').addEventListener('click', () => {
+  statsDialog.showModal();
+  statsView.render(state, Date.now());
+});
+let progressKey = '';
+/** Vorschau auf der Startseite. Gezeichnet wird nur, wenn sie zu sehen ist und sich etwas geändert hat. */
+function renderProgress(s: GameSnapshot): void {
+  const box = el('progress-chart');
+  const width = Math.floor(box.clientWidth);
+  const key = JSON.stringify([width, dayKey(Date.now()), s.points]);
+  if (width === 0 || key === progressKey) return;
+  progressKey = key;
+  el('progress-text').textContent = `Diese Woche: ${s.weekGoals} von ${s.weeklyGoal} Tageszielen geschafft. Die gestrichelte Linie ist das Tagesziel.`;
+  box.replaceChildren(previewChart(state, Date.now(), width));
+}
+let lastWidth = innerWidth;
+addEventListener('resize', () => {
+  // Die Adressleiste ändert nur die Höhe. Neu zeichnen würde eine offene Ablesung schließen.
+  if (innerWidth === lastWidth) return;
+  lastWidth = innerWidth;
+  if (!training && !inCity && !inIntro) render();
+  if (statsDialog.open) statsView.render(state, Date.now());
+});
 
 // --- Training auswählen und starten
 
@@ -254,6 +291,8 @@ function renderPlans(): void {
   );
 }
 
+const foodDaysText = (days: number | null): string => (days === null ? '' : `Nahrung für ${days === 1 ? 'einen Tag' : `${days} Tage`}`);
+
 /** Fahrten mit den eigenen Fahrzeugen. Was noch nicht gebaut ist, steht als Ausblick da. */
 function renderRides(): void {
   el('rides').replaceChildren(
@@ -265,7 +304,7 @@ function renderRides(): void {
       button.innerHTML = '<canvas aria-hidden="true"></canvas><b></b><span class="about"></span><span class="steps"></span>';
       button.querySelector('b')!.textContent = RIDE_TEXT[id].name;
       button.querySelector('.about')!.textContent = open ? RIDE_TEXT[id].text : `Kommt mit: ${projectName(rideProject(id))}`;
-      button.querySelector('.steps')!.textContent = open ? `etwa ${amountText(RIDES[id].exercise, rideGoal(state, id))}` : '';
+      button.querySelector('.steps')!.textContent = open ? [`etwa ${amountText(RIDES[id].exercise, rideGoal(state, id))}`, foodDaysText(rideFoodDays(state, id))].filter(Boolean).join(', ') : '';
       button.addEventListener('click', () => {
         const exercise = RIDES[id].exercise === 'pushup' && state.kneePushups ? 'kneePushup' : RIDES[id].exercise;
         void begin(null, new RideRun(id, exercise, rideGoal(state, id)));
@@ -316,11 +355,13 @@ function endTraining(): void {
 function showSummary(counts: string): void {
   const rows: Array<[string, string]> = [[counts, `+${formatNumber(session.energy)} Energie`]];
   const parts = MACHINE_IDS.filter((id) => session.parts[id] > 0).map((id) => `${formatNumber(session.parts[id])} ${MATERIAL_TEXT[id].name}`);
-  rows.push(['Hergestellt', parts.join(', ')]);
+  if (parts.length > 0) rows.push(['Hergestellt', parts.join(', ')]);
   if (session.bricks > 0) rows.push(['Für deine Stadt', brickText(session.bricks)]);
   if (session.bonus > 0) rows.push(['Training vollständig geschafft', `+${formatNumber(session.bonus)} Energie`]);
-  const { power, lots } = snapshot(state, Date.now()).city;
-  if (power.need > 0) rows.push(['Stadtbatterie geladen', powerText(power)]);
+  const { power, food, lots } = snapshot(state, Date.now()).city;
+  if (session.food > 0) rows.push([`${formatNumber(Math.round(session.food))} Nahrung geladen`, food.need > 0 ? foodText(food) : 'Geerntet']);
+  if (session.fuel > 0) rows.push(['Treibstoff getankt', formatNumber(Math.round(session.fuel))]);
+  if (session.charged && power.need > 0) rows.push(['Stadtbatterie geladen', powerText(power)]);
   for (const damage of session.repaired) rows.push([`${buildingName(lots, damage.lot)}: ${damageName(damage)}`, 'Repariert']);
   for (const { id, bricks } of session.rides) rows.push([RIDE_TEXT[id].done, bricks > 0 ? `+${brickText(bricks)}` : 'Geschafft']);
   for (const quest of session.quests) rows.push([`Auftrag von ${giverOf(quest).name}`, rewardText(quest)]);

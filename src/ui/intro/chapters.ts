@@ -74,7 +74,7 @@ export const CHAPTERS: readonly Chapter[] = [
       'Zwölf Fahrzeuge warten: erst Lokomotive, Kran und Flugzeug, später auch U-Boot, Zeppelin und Raumstation.',
       'Die vier Balken zeigen, welches Material noch fehlt. So weißt du, welche Übung als Nächstes hilft.',
       'Jedes fertige Fahrzeug zieht in deine Stadt.',
-      'Traktor, Zug, Schiff und Rakete kannst du selbst bewegen: Jede Wiederholung bringt sie voran.',
+      'Traktor, Zug, Schiff und Rakete kannst du selbst bewegen: Jede Wiederholung bringt sie voran und Nahrung in die Stadt.',
     ],
   },
   {
@@ -100,8 +100,9 @@ export const CHAPTERS: readonly Chapter[] = [
     id: 'care', seconds: 12, title: 'Halte die Stadt am Laufen',
     caption: 'Deine Stadt verbraucht jeden Tag Strom, und manchmal geht etwas kaputt. Dein Training lädt die Batterie und repariert Häuser. Je größer die Stadt, desto mehr braucht sie dich.',
     details: [
-      'Jede Übung lädt die Stadtbatterie, Plank am schnellsten.',
+      'Jede Übung an den Maschinen lädt die Stadtbatterie, Plank am schnellsten.',
       `Voll reicht sie ${game.care.batteryDays} Tage. Danach geht das Licht aus, bis du wieder trainierst.`,
+      `Nahrung erntest du mit dem Traktor. Ein voller Speicher reicht ${game.food.storeDays} Tage.`,
       'Der Schraubenschlüssel zeigt einen Schaden. Tippe darauf und sieh nach, welche Übung ihn behebt.',
       'Ohne Strom helfen die Bewohner nur halb so viel mit, und beschädigte Gebäude gar nicht.',
       'Zerstört wird nie etwas, auch nicht nach einer langen Pause.',

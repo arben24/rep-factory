@@ -1,7 +1,7 @@
 import { CONFIG } from '../config';
 import { EXERCISE_IDS } from '../counter/types';
 import { ACHIEVEMENTS } from './achievements';
-import { LOT_COUNT, maxLevel } from './city';
+import { LOT_COUNT, foodStart, maxLevel } from './city';
 import { QUEST_SLOTS } from './quests';
 import { BUILDING_IDS, GIFT_IDS, MACHINE_IDS, newGame, noCounts, noGifts, noMaterials, noRides } from './state';
 import type { GameState } from './state';
@@ -107,20 +107,29 @@ export function parseSave(text: string): GameState {
   if (raw.care !== undefined) {
     const { care } = raw;
     if (!isObject(care) || !Array.isArray(care.damages)) return fail('Erhalt');
-    const { day, power, wear, serial, repaired } = care;
-    if (!(day === null || isDay(day)) || !isAmount(power) || !isAmount(wear) || !isCount(serial) || !isCount(repaired)) return fail('Erhalt');
+    const { day, power, food, wear, serial, repaired } = care;
+    if (!(day === null || isDay(day)) || !isAmount(power) || !(food === undefined || isAmount(food)) || !isAmount(wear) || !isCount(serial) || !isCount(repaired)) return fail('Erhalt');
     const damages = care.damages.map((d: unknown) => {
       if (!isObject(d)) return fail('Schaden');
       const exercise = MACHINE_IDS.find((id) => id === d.exercise);
       if (!exercise || !isCount(d.lot) || !state.city[d.lot] || !isCount(d.goal) || d.goal < 1 || !isCount(d.done)) return fail('Schaden');
       return { lot: d.lot, exercise, goal: d.goal, done: d.done };
     });
-    state.care = { day, power, wear, damages, serial, repaired };
+    state.care = { day, power, food: 0, wear, damages, serial, repaired };
+    // Wer schon eine Stadt hatte, als es noch keinen Hunger gab, beginnt mit dem Anfangsvorrat.
+    state.care.food = food ?? foodStart(state);
   }
   if (raw.rides !== undefined) {
     const { rides } = raw;
     if (!isObject(rides) || !(rides.lastDay === null || isDay(rides.lastDay))) return fail('Fahrten');
     state.rides = { done: read(noRides(), rides.done, isCount, 'Fahrten'), lastDay: rides.lastDay };
+  }
+  if (raw.log !== undefined) {
+    if (!isObject(raw.log)) return fail('Statistik');
+    for (const [day, entry] of Object.entries(raw.log)) {
+      if (!isDay(day) || !isObject(entry) || !isCount(entry.residents)) return fail('Statistik');
+      state.log[day] = { best: read(noCounts(), entry.best, isCount, 'Statistik'), residents: entry.residents };
+    }
   }
   return state;
 }

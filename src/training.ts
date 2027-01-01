@@ -9,6 +9,8 @@ import { machineOf } from './game/state';
 import type { Counts, RideId } from './game/state';
 import type { RideRun } from './game/ride';
 import type { WorkoutRun } from './game/workout';
+import { VoiceSession, voiceControl } from './speech/voiceControl';
+import type { VoiceEvent } from './speech/commands';
 import { AutoModel } from './pose/autoModel';
 import { openCamera } from './pose/camera';
 import { createMediaPipeDetector } from './pose/mediapipe';
@@ -38,6 +40,8 @@ export interface TrainingHost {
   workoutDone(): void;
   /** Liefert die Bausteine für die Fahrt. */
   rideDone(id: RideId): number;
+  /** Beendet das Training auf Zuruf. */
+  finish(): void;
   snapshot(): GameSnapshot;
 }
 
@@ -80,6 +84,7 @@ let recordCelebrated = false;
 let host: TrainingHost | null = null;
 let workout: WorkoutRun | null = null;
 let ride: RideRun | null = null;
+let speech: VoiceSession | null = null;
 let stopAwake: (() => void) | null = null;
 let stream: MediaStream | null = null;
 /** Zählt Starts hoch, damit ein abgebrochener Start nicht später noch die Kamera öffnet. */
@@ -332,6 +337,33 @@ function renderBanner(now: number): void {
   setText(el('banner-text'), next.text);
 }
 
+/** Öffnet das Mikrofon neben dem laufenden Training. Klappt es nicht, geht das Training normal weiter. */
+function startSpeech(): void {
+  el('mic').hidden = true;
+  if (!voiceControl.enabled) return;
+  const session = (speech = new VoiceSession(onVoice));
+  session.start().then(
+    () => { el('mic').hidden = speech !== session; },
+    (error: unknown) => {
+      console.error(error);
+      if (speech !== session) return;
+      speech = null;
+      showNotice(error instanceof Error && error.message ? error.message : 'Sprachsteuerung nicht verfügbar', true);
+    },
+  );
+}
+
+function onVoice(event: VoiceEvent): void {
+  el('ask').hidden = event !== 'ask';
+  if (event === 'ask') {
+    sounds.ready();
+    voice.say('Training beenden? Sag ja oder nein.');
+  } else if (event === 'end') host?.finish();
+  else sounds.tick();
+}
+el('ask-yes').addEventListener('click', () => speech?.answer(true));
+el('ask-no').addEventListener('click', () => speech?.answer(false));
+
 function renderStats(now: number): void {
   if (now - lastStatsAt < 250) return;
   lastStatsAt = now;
@@ -366,6 +398,7 @@ function drawScene(now: number): void {
     hour: new Date().getHours(),
   });
   renderBanner(now);
+  speech?.tick(now);
 }
 
 function onVideoFrame(_now: number, metadata: VideoFrameCallbackMetadata): void {
@@ -445,6 +478,7 @@ export async function startTraining(
   meter.reset();
   resetCounts();
   stopAwake = keepScreenAwake();
+  startSpeech();
   video.requestVideoFrameCallback(onVideoFrame);
   requestAnimationFrame(drawScene);
   return true;
@@ -457,6 +491,9 @@ export function stopTraining(): Counts {
   for (const track of stream?.getTracks() ?? []) track.stop();
   stream = null;
   video.srcObject = null;
+  speech?.stop();
+  speech = null;
+  el('mic').hidden = el('ask').hidden = true;
   stopAwake?.();
   stopAwake = null;
   host = null;

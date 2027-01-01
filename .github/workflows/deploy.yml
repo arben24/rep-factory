@@ -32,6 +32,14 @@ jobs:
         run: npm ci
       - name: Test
         run: npm test
+      # Die Modelle ändern sich nie. So hängt nicht jede Veröffentlichung von fremden Servern ab.
+      - name: Cache models
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            public/models
+            public/vosk/*.zip
+          key: models-${{ hashFiles('scripts/fetch-assets.mjs') }}
       - name: Build
         run: npm run build
       - name: Setup Pages

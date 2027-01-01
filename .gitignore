@@ -3,6 +3,7 @@ dist/
 # Werden von scripts/fetch-assets.mjs erzeugt
 public/mediapipe/
 public/models/
+public/vosk/
 # Eigene Posenaufnahmen bleiben privat (das Repo ist öffentlich)
 recordings/
 *.log

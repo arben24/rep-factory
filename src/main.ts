@@ -28,6 +28,8 @@ import { QuestBoard, giverOf, openQuestsText, rewardText } from './ui/quests';
 import { IntroView, introPending } from './ui/intro/introView';
 import { renderTrophies } from './ui/trophies';
 import { voice } from './ui/voice';
+import { installModel, openMicrophone } from './speech/recognizer';
+import { voiceControl } from './speech/voiceControl';
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const message = el('message');
@@ -184,6 +186,7 @@ const host: TrainingHost = {
     save();
     return bricks;
   },
+  finish: () => el('finish-button').click(),
 };
 
 function save(): void {
@@ -385,6 +388,30 @@ const voiceBox = el<HTMLInputElement>('voice');
 voiceBox.checked = voice.enabled;
 voiceBox.addEventListener('change', () => {
   voice.enabled = voiceBox.checked;
+});
+const speechBox = el<HTMLInputElement>('speech');
+const speechStatus = el('speech-status');
+const SPEECH_HELP = 'Sag im Training „Training beenden“ und dann „Ja“. Lädt beim Einschalten einmalig 46 MB, am besten im WLAN.';
+speechBox.checked = voiceControl.enabled;
+speechStatus.textContent = SPEECH_HELP;
+speechBox.addEventListener('change', async () => {
+  voiceControl.enabled = false;
+  if (!speechBox.checked) return;
+  speechBox.disabled = true;
+  try {
+    // Erst die Erlaubnis, sonst lädt jemand 46 MB umsonst.
+    for (const track of (await openMicrophone()).getTracks()) track.stop();
+    await installModel((share) => {
+      speechStatus.textContent = `Sprachmodell wird geladen: ${Math.round(share * 100)} %`;
+    });
+    voiceControl.enabled = true;
+    speechStatus.textContent = 'Bereit. Sag im Training „Training beenden“ und dann „Ja“.';
+  } catch (error) {
+    speechBox.checked = false;
+    speechStatus.textContent = error instanceof Error ? error.message : SPEECH_HELP;
+  } finally {
+    speechBox.disabled = false;
+  }
 });
 
 el('export-button').addEventListener('click', () => {

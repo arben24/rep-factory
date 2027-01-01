@@ -22,6 +22,10 @@ export const voice = {
   get speaking(): boolean {
     return window.speechSynthesis?.speaking ?? false;
   },
+  /** Auch kurz bevor die Stimme zu hören ist. */
+  get busy(): boolean {
+    return this.speaking || (window.speechSynthesis?.pending ?? false);
+  },
   stop(): void {
     window.speechSynthesis?.cancel();
   },

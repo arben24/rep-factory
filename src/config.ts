@@ -304,6 +304,20 @@ export const CONFIG = {
     autosaveMs: 5000,
   },
 
+  /** Sprachsteuerung. Die Wendungen stehen in speech/commands.ts. */
+  speech: {
+    sampleRate: 16_000,
+    /** Ein Stück Ton sind 0,2 Sekunden. */
+    chunkSamples: 3_200,
+    /** So viele Stücke lang muss ein noch nicht endgültiges Ergebnis gleich bleiben. */
+    stableChunks: 3,
+    /** So lange wartet das Spiel auf Ja oder Nein. */
+    answerMs: 8_000,
+    /** Nachhall nach einer eigenen Ansage. */
+    echoMs: 500,
+    modelBytes: 46_500_000,
+  },
+
   ui: {
     fpsWindowMs: 1000,
     /** Wie lange Hinweise wie "tiefer gehen" stehen bleiben. */

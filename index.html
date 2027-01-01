@@ -6,7 +6,7 @@
     <!-- Der Browser blockiert damit jede Verbindung zu fremden Servern, auch die Nutzungsmetriken von MediaPipe. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <meta name="theme-color" content="#14171c" />
     <meta name="description" content="Incremental Game, das mit echten Fitnessübungen gesteuert wird." />
@@ -78,6 +78,8 @@
         <details>
           <summary>Einstellungen und Spielstand</summary>
           <label class="check"><input id="voice" type="checkbox" /> Ansagen vorlesen</label>
+          <label class="check"><input id="speech" type="checkbox" aria-describedby="speech-status" /> Sprachsteuerung (Test)</label>
+          <p id="speech-status" role="status"></p>
           <div class="row">
             <button id="export-button">Exportieren</button>
             <button id="import-button">Importieren</button>
@@ -85,7 +87,7 @@
           </div>
           <input id="import-file" type="file" accept="application/json,.json" hidden />
         </details>
-        <p class="privacy">Das Kamerabild bleibt auf diesem Gerät. Es wird weder gespeichert noch gesendet.</p>
+        <p class="privacy">Kamerabild und Ton bleiben auf diesem Gerät. Sie werden weder gespeichert noch gesendet.</p>
       </section>
       <nav id="action">
         <button id="trophy-button">Erfolge <b id="trophy-count"></b></button>
@@ -147,7 +149,7 @@
           <canvas id="overlay"></canvas>
         </div>
         <div id="hud">
-          <div id="hud-top"><strong id="hud-energy"></strong><span id="hud-goal"></span></div>
+          <div id="hud-top"><strong id="hud-energy"></strong><span id="hud-goal"></span><span id="mic" hidden>Mikrofon an</span></div>
           <div id="hud-count">
             <div id="count" aria-live="polite">0</div>
             <div id="exercise"></div>
@@ -155,6 +157,11 @@
             <div id="quest"></div>
           </div>
           <div id="banner" role="status" hidden><strong id="banner-title"></strong><span id="banner-text"></span></div>
+          <div id="ask" role="alertdialog" aria-labelledby="ask-title" hidden>
+            <strong id="ask-title">Training beenden?</strong>
+            <span>Sag „Ja“ oder „Nein“</span>
+            <div><button id="ask-yes" class="primary">Ja</button><button id="ask-no">Nein</button></div>
+          </div>
           <div id="hint" role="status"></div>
         </div>
       </div>

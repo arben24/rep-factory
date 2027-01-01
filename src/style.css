@@ -254,6 +254,18 @@ legend { padding: 0 0.3rem; color: var(--muted); }
   border-radius: 12px; background: var(--accent); color: #1b1400; text-align: center; text-shadow: none; transform: translateX(-50%);
   animation: pop 260ms ease-out;
 }
+/* Unter dem kleinen Kamerabild. */
+#mic { position: absolute; top: 11.1rem; left: 0; white-space: nowrap; color: #6ff0c2; }
+#mic::before { content: ''; display: inline-block; width: 0.55em; height: 0.55em; margin-right: 0.35em; border-radius: 50%; background: currentColor; }
+#speech-status { margin: -0.5rem 0 0.9rem 1.9rem; font-size: 0.9rem; }
+#ask {
+  position: absolute; top: 50%; left: 50%; z-index: 2; display: grid; gap: 0.5rem; width: min(92%, 24rem); padding: 1.1rem; border: 2px solid var(--accent);
+  border-radius: 14px; background: #1b2028; text-align: center; transform: translate(-50%, -50%); pointer-events: auto;
+}
+#ask[hidden] { display: none; }
+#ask strong { font-size: 1.9rem; line-height: 1.15; }
+#ask span { font-size: 1.3rem; }
+#ask div { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 /* Bei einer Fahrt bleiben Figur und Strecke darunter frei. */
 .riding #banner { bottom: 30%; padding: 0.5rem 1rem; }
 #banner strong { font-size: 1.6rem; line-height: 1.15; }

@@ -1,8 +1,10 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { JumpingJackCounter } from '../src/counter/jumpingJack';
-import { SquatCounter } from '../src/counter/squat';
+import { ExerciseTracker } from '../src/counter/tracker';
+import { EXERCISE_IDS } from '../src/counter/types';
+import { noCounts } from '../src/game/state';
+import type { Counts } from '../src/game/state';
 import { PoseRecorder, readRecording } from '../src/pose/recording';
 import type { PoseRecording } from '../src/pose/recording';
 import { bodyFrame } from './helpers/synthetic';
@@ -10,22 +12,21 @@ import { bodyFrame } from './helpers/synthetic';
 const fixture = (name: string): PoseRecording =>
   JSON.parse(gunzipSync(readFileSync(new URL(`./fixtures/${name}.json.gz`, import.meta.url))).toString());
 
-/** Zählt beide Übungen und nutzt dabei nur jedes n-te Bild. */
-function count(recording: PoseRecording, every = 1): { squat: number; jumpingJack: number } {
-  const squat = new SquatCounter();
-  const jack = new JumpingJackCounter();
+/** Lässt alle Zähler laufen wie im Spiel und nutzt dabei nur jedes n-te Bild. */
+function count(recording: PoseRecording, every = 1): Counts {
+  const tracker = new ExerciseTracker();
+  tracker.calibration.done = true;
+  tracker.kneePushups = false;
   readRecording(recording).forEach((frame, i) => {
-    if (i % every !== 0) return;
-    squat.update(frame);
-    jack.update(frame);
+    if (i % every === 0) tracker.update(frame);
   });
-  return { squat: squat.status.count, jumpingJack: jack.status.count };
+  return tracker.counts;
 }
 
 describe('Aufnahmen echter Personen', () => {
   it.each([1, 2, 3])('zählt alle Kniebeugen, auch nur mit jedem %i. Bild', (every) => {
     const recording = fixture('squat');
-    expect(count(recording, every)).toEqual({ squat: recording.expectedReps, jumpingJack: 0 });
+    expect(count(recording, every)).toEqual({ ...noCounts(), squat: recording.expectedReps });
   });
 
   it.each([
@@ -33,7 +34,16 @@ describe('Aufnahmen echter Personen', () => {
     ['jumping-jack-outdoor', 1], ['jumping-jack-outdoor', 2],
   ])('zählt alle Hampelmänner: %s, jedes %i. Bild', (name, every) => {
     const recording = fixture(name);
-    expect(count(recording, every)).toEqual({ squat: 0, jumpingJack: recording.expectedReps });
+    expect(count(recording, every)).toEqual({ ...noCounts(), jumpingJack: recording.expectedReps });
+  });
+
+  // Die Person steht erst, geht in den Stütz, macht 6 Liegestütze mit langen Haltepausen und steht wieder auf.
+  it.each([1, 2])('zählt Liegestütze und gehaltene Stützpausen, jedes %i. Bild', (every) => {
+    const recording = fixture('pushup');
+    const counts = count(recording, every);
+    expect(counts).toMatchObject({ squat: 0, jumpingJack: 0, kneePushup: 0, pushup: recording.expectedReps });
+    expect(counts.plank).toBeGreaterThanOrEqual(15);
+    expect(counts.plank).toBeLessThanOrEqual(35);
   });
 });
 
@@ -46,7 +56,7 @@ describe.skipIf(files.length === 0)('Eigene Aufnahmen', () => {
     // Abnahmekriterium: höchstens 1 von 20 daneben, ohne Kniebeugen exakt 0.
     const expected = recording.expectedReps!;
     const counted = count(recording);
-    for (const id of ['squat', 'jumpingJack'] as const) {
+    for (const id of EXERCISE_IDS.filter((e) => e !== 'plank')) {
       const target = recording.exercise === id ? expected : 0;
       expect(Math.abs(counted[id] - target), id).toBeLessThanOrEqual(Math.floor(target / 20));
     }

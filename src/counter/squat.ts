@@ -1,8 +1,8 @@
 import { CONFIG } from '../config';
 import type { SquatConfig } from '../config';
 import type { PoseFrame } from '../pose/types';
-import { SmoothingFilter } from './geometry';
-import { readLegs } from './legs';
+import { SmoothingFilter, clamp01 } from './geometry';
+import { readLegs, torsoTilt } from './legs';
 import type { LegReading } from './legs';
 import type { CounterEvent, CounterStatus, ExerciseCounter, RejectReason } from './types';
 
@@ -30,7 +30,9 @@ export class SquatCounter implements ExerciseCounter {
   }
 
   get status(): CounterStatus {
-    return { count: this.count, phase: this.phase, angle: this.angle, problem: this.problem };
+    const { upAngle, downAngle } = this.config;
+    const progress = this.angle === null ? 0 : clamp01((upAngle - this.angle) / (upAngle - downAngle));
+    return { count: this.count, phase: this.phase, angle: this.angle, progress, problem: this.problem };
   }
 
   reset(): void {
@@ -51,6 +53,11 @@ export class SquatCounter implements ExerciseCounter {
     }
     this.lastSeen = frame.t;
     this.problem = null;
+    // Auf dem Boden zählt nichts, sonst wäre schon das Hinknien eine Kniebeuge.
+    if (torsoTilt(frame.world!) > this.config.maxTilt) {
+      this.loseTrack();
+      return null;
+    }
 
     const angle = this.filter.next(legs.angle, frame.t);
     this.angle = angle;
@@ -82,7 +89,7 @@ export class SquatCounter implements ExerciseCounter {
     const reason = this.check(standing, bottom, legs, t);
     if (reason) return { type: 'rejected', reason };
     this.count += 1;
-    return { type: 'rep', count: this.count, durationMs: t - standing.t, depth: lowest };
+    return { type: 'rep', count: this.count, amount: 1 };
   }
 
   private check(

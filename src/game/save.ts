@@ -1,5 +1,7 @@
-import { EXERCISE_IDS, UPGRADE_IDS, newGame } from './state';
-import type { GameState } from './state';
+import { EXERCISE_IDS } from '../counter/types';
+import { ACHIEVEMENTS } from './achievements';
+import { UPGRADE_IDS, newGame, noCounts } from './state';
+import type { Counts, GameState } from './state';
 
 const KEY = 'repfactory-save';
 const BROKEN_KEY = 'repfactory-save-defekt';
@@ -26,7 +28,8 @@ export function parseSave(text: string): GameState {
     return fail('keine JSON-Datei');
   }
   if (!isObject(raw) || raw.app !== 'RepFactory') return fail('nicht von RepFactory');
-  if (raw.version !== 1) return fail('unbekannte Version');
+  // Version 1 (vor Rekorden und Erfolgen) wird übernommen, fehlende Felder beginnen bei null.
+  if (raw.version !== 1 && raw.version !== 2) return fail('unbekannte Version');
   if (!isAmount(raw.energy) || !isAmount(raw.updatedAt) || !isAmount(raw.restBoostUntil)) return fail('Zahlen');
   if (!isCount(raw.stars) || !isObject(raw.upgrades) || !isObject(raw.days)) return fail('Aufbau');
   if (!(raw.lastGoalDay === null || isDay(raw.lastGoalDay))) return fail('Ruhetag');
@@ -43,16 +46,29 @@ export function parseSave(text: string): GameState {
     if (!isCount(level)) return fail(`Stufe ${id}`);
     state.upgrades[id] = level;
   }
-  for (const [day, reps] of Object.entries(raw.days)) {
-    if (!isDay(day) || !isObject(reps)) return fail('Trainingstage');
-    const entry = { squat: 0, jumpingJack: 0 };
+  const readCounts = (value: unknown, what: string): Counts => {
+    if (!isObject(value)) return fail(what);
+    const counts = noCounts();
     for (const id of EXERCISE_IDS) {
-      const count = reps[id] ?? 0;
-      if (!isCount(count)) return fail('Wiederholungen');
-      entry[id] = count;
+      const count = value[id] ?? 0;
+      if (!isCount(count)) return fail(what);
+      counts[id] = count;
     }
-    state.days[day] = entry;
+    return counts;
+  };
+  for (const [day, reps] of Object.entries(raw.days)) {
+    if (!isDay(day)) return fail('Trainingstage');
+    state.days[day] = readCounts(reps, 'Wiederholungen');
   }
+  state.records = readCounts(raw.records ?? {}, 'Rekorde');
+  const earned = raw.earned ?? raw.energy;
+  const workouts = raw.workouts ?? 0;
+  const achievements = raw.achievements ?? [];
+  if (!isAmount(earned) || !isCount(workouts) || !Array.isArray(achievements)) return fail('Erfolge');
+  state.earned = earned;
+  state.workouts = workouts;
+  state.achievements = ACHIEVEMENTS.map((a) => a.id).filter((id) => achievements.includes(id));
+  state.kneePushups = raw.kneePushups !== false;
   return state;
 }
 

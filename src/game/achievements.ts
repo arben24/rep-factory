@@ -1,0 +1,93 @@
+import { CONFIG } from '../config';
+import { EXERCISE_IDS } from '../counter/types';
+import type { ExerciseId } from '../counter/types';
+import { MACHINE_IDS } from './state';
+import type { GameState } from './state';
+
+export interface Achievement {
+  id: string;
+  name: string;
+  text: string;
+  /** Symbol auf der Medaille. */
+  group: 'legs' | 'jump' | 'arms' | 'core' | 'habit' | 'factory';
+  target: number;
+  value: (s: GameState) => number;
+}
+
+const record = (...ids: ExerciseId[]) => (s: GameState) => Math.max(...ids.map((id) => s.records[id]));
+const total = (...ids: ExerciseId[]) => (s: GameState) =>
+  Object.values(s.days).reduce((sum, day) => sum + ids.reduce((n, id) => n + day[id], 0), 0);
+const goalDays = (s: GameState) =>
+  Object.values(s.days).filter(
+    (day) => EXERCISE_IDS.reduce((sum, id) => sum + day[id] * CONFIG.game.exercises[id].points, 0) >= CONFIG.game.dailyGoal,
+  ).length;
+const machines = (s: GameState) => MACHINE_IDS.filter((id) => s.upgrades[id] > 0).length;
+
+type Row = [id: string, name: string, text: string, target: number];
+const make = (group: Achievement['group'], value: Achievement['value'], rows: Row[]): Achievement[] =>
+  rows.map(([id, name, text, target]) => ({ id, name, text, group, target, value }));
+
+export const ACHIEVEMENTS: readonly Achievement[] = [
+  ...make('legs', record('squat'), [
+    ['squat-set-5', 'Erste Umdrehung', '5 Kniebeugen am Stück', 5],
+    ['squat-set-10', 'Runder Lauf', '10 Kniebeugen am Stück', 10],
+    ['squat-set-20', 'Starke Federn', '20 Kniebeugen am Stück', 20],
+    ['squat-set-40', 'Dauerläufer', '40 Kniebeugen am Stück', 40],
+  ]),
+  ...make('legs', total('squat'), [
+    ['squat-total-100', 'Hundert gebeugt', '100 Kniebeugen insgesamt', 100],
+    ['squat-total-1000', 'Beine aus Stahl', '1.000 Kniebeugen insgesamt', 1000],
+  ]),
+  ...make('jump', record('jumpingJack'), [
+    ['jack-set-20', 'Springfeder', '20 Hampelmänner am Stück', 20],
+    ['jack-set-50', 'Dampfkessel', '50 Hampelmänner am Stück', 50],
+    ['jack-set-100', 'Unter Hochdruck', '100 Hampelmänner am Stück', 100],
+  ]),
+  ...make('jump', total('jumpingJack'), [['jack-total-1000', 'Tausend Sprünge', '1.000 Hampelmänner insgesamt', 1000]]),
+  ...make('arms', record('kneePushup', 'pushup'), [
+    ['push-any-1', 'Erster Druck', 'Dein erster Liegestütz, auch auf den Knien', 1],
+    ['push-any-5', 'Handarbeit', '5 Liegestütze am Stück, auch auf den Knien', 5],
+  ]),
+  ...make('arms', record('pushup'), [
+    ['push-1', 'Runter von den Knien', 'Ein normaler Liegestütz', 1],
+    ['push-5', 'Hebelkraft', '5 normale Liegestütze am Stück', 5],
+    ['push-10', 'Hochofen-Reife', '10 normale Liegestütze am Stück', 10],
+    ['push-20', 'Hydraulik', '20 normale Liegestütze am Stück', 20],
+  ]),
+  ...make('arms', total('kneePushup', 'pushup'), [['push-total-250', 'Druckarbeiter', '250 Liegestütze insgesamt', 250]]),
+  ...make('core', record('plank'), [
+    ['plank-15', 'Stützpfeiler', '15 Sekunden Plank', 15],
+    ['plank-30', 'Stahlträger', '30 Sekunden Plank', 30],
+    ['plank-60', 'Brückenbau', '60 Sekunden Plank', 60],
+    ['plank-120', 'Unerschütterlich', '2 Minuten Plank', 120],
+  ]),
+  ...make('habit', goalDays, [
+    ['goal-1', 'Erste Schicht', 'Ein Tagesziel geschafft', 1],
+    ['goal-10', 'Stammbelegschaft', '10 Tagesziele geschafft', 10],
+    ['goal-50', 'Werksmeister', '50 Tagesziele geschafft', 50],
+  ]),
+  ...make('habit', (s) => s.stars, [
+    ['star-1', 'Gute Woche', 'Ein Wochenziel geschafft', 1],
+    ['star-4', 'Guter Monat', '4 Wochenziele geschafft', 4],
+    ['star-12', 'Gutes Quartal', '12 Wochenziele geschafft', 12],
+  ]),
+  ...make('habit', (s) => s.workouts, [
+    ['workout-1', 'Nach Plan', 'Ein geführtes Training geschafft', 1],
+    ['workout-15', 'Eingespielt', '15 geführte Trainings geschafft', 15],
+  ]),
+  ...make('factory', machines, [
+    ['machines-3', 'Kleinbetrieb', '3 verschiedene Maschinen gebaut', 3],
+    ['machines-6', 'Großindustrie', 'Alle 6 Maschinen gebaut', 6],
+  ]),
+  ...make('factory', (s) => s.earned, [
+    ['earned-1m', 'Erste Million', '1 Million Energie erzeugt', 1e6],
+    ['earned-1b', 'Milliardenwerk', '1 Milliarde Energie erzeugt', 1e9],
+  ]),
+];
+
+/** Trägt neue Erfolge ein und gibt sie zurück. Einmal erreichte Erfolge bleiben immer erhalten. */
+export function collectAchievements(s: GameState): Achievement[] {
+  const fresh = ACHIEVEMENTS.filter((a) => !s.achievements.includes(a.id) && a.value(s) >= a.target);
+  s.achievements.push(...fresh.map((a) => a.id));
+  return fresh;
+}

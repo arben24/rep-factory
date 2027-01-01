@@ -42,7 +42,7 @@ describe('Hampelmänner und automatische Erkennung', () => {
     for (const period of [0.8, 1.2, 2.5]) {
       it(`zählt 20 Hampelmänner bei ${fps} FPS und ${period} s`, () => {
         const { tracker } = run(20 * period + 0.5, fps, (t, s, r) => jackFrame(t, s < 20 * period ? wave(s / period) : 0, r));
-        expect(tracker.counts).toEqual({ squat: 0, jumpingJack: 20 });
+        expect(tracker.counts).toMatchObject({ squat: 0, jumpingJack: 20 });
       });
     }
   }
@@ -55,7 +55,7 @@ describe('Hampelmänner und automatische Erkennung', () => {
 
   it('zählt nicht, wenn nur die Arme gehoben werden', () => {
     const { tracker } = run(6, 20, (t, s, r) => jackFrame(t, wave(s / 1.5), r, 170, 0));
-    expect(tracker.counts).toEqual({ squat: 0, jumpingJack: 0 });
+    expect(tracker.counts).toMatchObject({ squat: 0, jumpingJack: 0 });
   });
 
   it('ordnet Kniebeugen richtig zu', () => {
@@ -68,6 +68,6 @@ describe('Hampelmänner und automatische Erkennung', () => {
       return f;
     });
     expect(events[0]).toEqual({ type: 'ready' });
-    expect(tracker.counts).toEqual({ squat: 10, jumpingJack: 0 });
+    expect(tracker.counts).toMatchObject({ squat: 10, jumpingJack: 0, pushup: 0, kneePushup: 0, plank: 0 });
   });
 });

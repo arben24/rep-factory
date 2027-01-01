@@ -1,6 +1,7 @@
 import { CONFIG } from '../config';
 import { LM } from '../pose/types';
 import type { PoseFrame } from '../pose/types';
+import { readFloor } from './floor';
 import { isVisible, readLegs } from './legs';
 
 export type CalibrationIssue =
@@ -15,6 +16,8 @@ export type CalibrationIssue =
 export function checkFraming(frame: PoseFrame): CalibrationIssue | null {
   const { image } = frame;
   if (!image) return 'no-person';
+  // Wer schon im Liegestütz oder Plank ist, muss nicht erst aufstehen.
+  if (readFloor(frame)) return null;
 
   const nose = image[LM.nose];
   const ankles = [image[LM.leftAnkle], image[LM.rightAnkle]].filter(isVisible);

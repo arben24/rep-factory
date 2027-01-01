@@ -1,5 +1,7 @@
 import type { Point } from '../pose/types';
 
+export const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
+
 /** Winkel am Punkt b in Grad, in 3D. 180 = gestreckt. */
 export function jointAngle(a: Point, b: Point, c: Point): number {
   const u = [a.x - b.x, a.y - b.y, a.z - b.z] as const;

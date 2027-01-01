@@ -16,93 +16,122 @@ p { line-height: 1.45; }
 h1 { margin: 0; font-size: 1.15rem; color: var(--muted); }
 h2 { margin: 0 0 0.6rem; font-size: 1.15rem; }
 
-/* Spielansicht */
-#game { max-width: 34rem; margin-inline: auto; padding: 0.8rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); }
-#status { text-align: center; }
-.machine { position: relative; width: min(74vw, 20rem); margin: 0.4rem auto 0; aspect-ratio: 1; }
-.wheel { width: 100%; height: 100%; }
-.wheel circle, .wheel path { fill: none; }
-.track, .progress { stroke-width: 10; stroke: var(--line); }
-.progress { stroke: var(--accent); stroke-dasharray: 100; stroke-dashoffset: 100; stroke-linecap: butt; transform: rotate(-90deg); transform-origin: center; }
-.gear { stroke: var(--panel); stroke-width: 12; transform-origin: center; }
-.amount { position: absolute; inset: 0; display: grid; place-content: center; }
-.amount strong { font-size: clamp(1.9rem, 10vw, 3rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
-.amount span, .label { color: var(--muted); }
-.rate { margin: 0.2rem 0 0.8rem; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
-.tag { color: var(--accent); font-weight: 700; white-space: nowrap; }
-.goals { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 0.5rem; }
-.goals .label { display: block; font-size: 0.85rem; }
-.goals strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.note { min-height: 2.9em; margin: 0.7rem 0; color: var(--muted); }
-#train-button { width: 100%; min-height: 3.8rem; font-size: 1.3rem; }
-#message { margin: 0.7rem 0; font-weight: 600; text-align: center; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+button { touch-action: manipulation; }
+
+/* Fabrik */
+#game { max-width: 34rem; margin-inline: auto; padding-bottom: 6.5rem; }
+#status { position: sticky; top: 0; z-index: 2; padding: 0.6rem 1rem; background: var(--bg); }
+.energy { display: flex; align-items: baseline; gap: 0.5rem; }
+.energy strong { font-size: 2.1rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.energy span, .rate, .chips { color: var(--muted); }
+.rate { display: flex; gap: 0.8rem; font-variant-numeric: tabular-nums; }
+.tag { color: var(--accent); font-weight: 700; }
+.goalbar { height: 0.7rem; margin: 0.45rem 0; border-radius: 99px; background: var(--panel); overflow: hidden; }
+.goalbar i { display: block; height: 100%; background: var(--accent); transition: width 300ms; }
+.chips { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; font-size: 0.85rem; }
+.chips b { display: block; color: var(--text); font-size: 1rem; font-variant-numeric: tabular-nums; }
+#message { margin: 0; padding: 0.6rem 1rem; font-weight: 600; text-align: center; }
 #message:empty { display: none; }
 #message.bad { color: var(--bad); }
-#upgrades { margin-top: 1.4rem; }
+
+#tower { margin: 0.4rem 0.6rem 0; border: 5px solid #46515f; border-radius: 10px 10px 0 0; overflow: hidden; background: #1d252f; }
+.floor { position: relative; display: flex; align-items: flex-start; gap: 0.6rem; height: 8.4rem; padding: 0.45rem 0.6rem 0; }
+.floor.empty { height: 4.7rem; border-bottom: 5px solid #46515f; }
+.floor canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.floor .info { position: relative; flex: 1; min-width: 0; }
+.floor.locked .info { margin-right: 4.8rem; }
+.gate { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.15rem; font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.level { color: var(--muted); font-size: 0.9rem; }
+.effect { display: block; color: #c6cfda; font-size: 0.88rem; line-height: 1.3; }
+.bar { flex: 1; height: 0.5rem; border-radius: 99px; background: #0f1318; overflow: hidden; }
+.bar i { display: block; height: 100%; min-width: 0; background: #6ff0c2; }
+.buy { flex: none; min-width: 5.8rem; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+.floor .buy { position: relative; }
+.buy:enabled { border-color: var(--accent); background: var(--accent); color: #1b1400; }
+.buy:enabled:active { transform: scale(0.95); }
+.buy:disabled { opacity: 1; background: rgb(20 23 28 / 0.75); color: var(--muted); }
+.ground { display: block; width: 100%; height: 11rem; }
+
+#workshop, #help { padding: 0 1rem; }
+#workshop { margin-top: 1.4rem; }
 #shop { display: grid; gap: 0.5rem; }
-.upgrade {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.15rem 0.8rem;
-  width: 100%;
-  padding: 0.7rem 0.9rem;
-  background: var(--panel);
-  text-align: left;
-}
-.upgrade:enabled { border-color: var(--accent); }
-.upgrade .name { font-weight: 700; font-size: 1.05rem; }
-.upgrade .level, .upgrade .effect { color: var(--muted); font-size: 0.9rem; }
-.upgrade .level { text-align: right; }
-.upgrade .cost { align-self: end; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-.upgrade:enabled .cost { color: var(--accent); }
-button.upgrade:disabled { opacity: 1; color: var(--muted); }
+.card { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding: 0.7rem 0.8rem; border-radius: 10px; background: var(--panel); }
 #help { margin-top: 1.4rem; }
 details { border-top: 1px solid var(--line); }
 summary { padding: 0.9rem 0; font-weight: 600; cursor: pointer; }
 #help ul { margin-top: 0; padding-left: 1.2rem; line-height: 1.5; }
 #help .row { margin: 0 0 1rem; }
+.check { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.8rem; color: var(--text); font-size: 1rem; }
+input[type='checkbox'], input[type='radio'] { display: inline-block; width: 1.3rem; min-height: 1.3rem; margin: 0; accent-color: var(--accent); }
+
+#action {
+  position: fixed; inset: auto 0 0; z-index: 3; display: flex; gap: 0.6rem; max-width: 34rem; margin-inline: auto;
+  padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line);
+}
+#action button { min-height: 3.6rem; font-size: 1.15rem; }
+#train-button { flex: 1; }
+#trophy-count { color: var(--accent); }
+
+/* Dialoge */
+#plan-dialog, #trophy-dialog, #summary-dialog { max-height: 92dvh; overflow: auto; padding: 1.1rem; width: min(32rem, 94vw); }
+dialog .close { width: 100%; margin-top: 0.8rem; }
+fieldset { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0 0 0.8rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; }
+fieldset label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.2rem; color: var(--text); font-size: 1rem; }
+legend { padding: 0 0.3rem; color: var(--muted); }
+#plans { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
+.plan { display: grid; gap: 0.15rem; width: 100%; padding: 0.7rem 0.9rem; text-align: left; }
+.plan b { font-size: 1.1rem; }
+.plan span { color: var(--muted); font-size: 0.92rem; line-height: 1.35; }
+.plan .steps { color: #6ff0c2; }
+#trophies, #summary { margin: 0; padding: 0; list-style: none; }
+#trophies { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.6rem, 1fr)); gap: 0.6rem; }
+.trophy { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.7rem 0.5rem; border-radius: 10px; background: var(--bg); text-align: center; }
+.trophy svg { width: 3.6rem; padding: 0.75rem; border-radius: 50%; background: #2a323d; fill: none; stroke: #6c7a8a; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.trophy.earned svg { background: var(--accent); stroke: #3a2800; box-shadow: 0 0 0 4px #7a560f; }
+.trophy b { margin-top: 0.3rem; line-height: 1.2; }
+.trophy span { color: var(--muted); font-size: 0.82rem; line-height: 1.3; }
+.trophy .state { margin-top: auto; font-variant-numeric: tabular-nums; }
+.trophy.earned .state { color: var(--accent); font-weight: 700; }
+#summary li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+#summary b { color: var(--accent); text-align: right; white-space: nowrap; }
 
 /* Trainingsansicht */
 #training { height: 100dvh; display: flex; flex-direction: column; }
 #stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-#video, #overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  transform: scaleX(-1);
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+#camera {
+  position: absolute; top: 4.6rem; left: 0.8rem; width: 5.6rem; height: 7rem;
+  border-radius: 8px; background: #000; overflow: hidden; opacity: 0.92;
+  transition: top 300ms, left 300ms, width 300ms, height 300ms;
 }
-#hud { position: absolute; inset: 0; pointer-events: none; }
-#hud { text-shadow: 0 0 0.3em #000, 0 0 0.1em #000; }
-#hud-top { position: absolute; top: 0.8rem; left: 1rem; display: grid; }
+#camera.large { inset: 0; width: 100%; height: 100%; border-radius: 0; opacity: 1; }
+#video, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
+#hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 0 0.3em #000, 0 0 0.1em #000; }
+#hud-top { position: absolute; top: 0.7rem; left: 1rem; display: grid; }
 #hud-top strong { font-size: 1.7rem; font-variant-numeric: tabular-nums; }
-#hud-count { position: absolute; top: 0.5rem; right: 1rem; text-align: right; }
-#count {
-  font-size: min(38vw, 32vh);
-  line-height: 1;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: var(--accent);
-  transform-origin: right center;
-}
-#exercise { font-size: 1.3rem; font-weight: 700; }
-#gain { font-size: 1.3rem; font-weight: 700; color: var(--accent); }
+#hud-count { position: absolute; top: 0.3rem; right: 1rem; max-width: 62%; text-align: right; }
+#count { font-size: min(32vw, 19vh); line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); transform-origin: right center; }
+#count.long { font-size: min(20vw, 15vh); }
 #count.bump { animation: bump 220ms ease-out; }
 @keyframes bump { from { transform: scale(1.18); } }
-@media (prefers-reduced-motion: reduce) { #count.bump { animation: none; } }
+#exercise { font-size: 1.15rem; font-weight: 700; line-height: 1.2; }
+#target { margin-top: 0.15rem; font-size: 1.15rem; font-weight: 700; color: #6ff0c2; }
+#banner {
+  position: absolute; top: 29%; left: 50%; display: grid; width: min(92%, 30rem); padding: 0.9rem 1rem; gap: 0.2rem;
+  border-radius: 12px; background: var(--accent); color: #1b1400; text-align: center; text-shadow: none; transform: translateX(-50%);
+  animation: pop 260ms ease-out;
+}
+#banner strong { font-size: 1.6rem; line-height: 1.15; }
+#banner span { font-size: 1.05rem; }
+@keyframes pop { from { transform: translateX(-50%) scale(0.7); } }
 #hint {
-  position: absolute;
-  inset: auto 0 0;
-  padding: 0.8rem 1rem;
-  background: rgb(20 23 28 / 0.88);
-  font-size: clamp(1.4rem, 6.5vw, 2.6rem);
-  font-weight: 700;
-  line-height: 1.2;
-  text-align: center;
+  position: absolute; inset: auto 0 0; padding: 0.7rem 1rem; background: rgb(20 23 28 / 0.88);
+  font-size: clamp(1.4rem, 6.5vw, 2.6rem); font-weight: 700; line-height: 1.2; text-align: center;
 }
 #hint:empty { display: none; }
 #hint.bad { color: var(--bad); }
+@media (prefers-reduced-motion: reduce) { #count.bump, #banner { animation: none; } #camera { transition: none; } }
 
 .privacy { color: var(--muted); font-size: 0.9rem; }
 
@@ -139,7 +168,7 @@ button:disabled { opacity: 0.55; }
 
 dialog { width: min(24rem, 90vw); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); }
 dialog::backdrop { background: rgb(0 0 0 / 0.6); }
-dialog h2 { margin-top: 0; }
+dialog h2 { margin-top: 0; outline: none; }
 .row { display: flex; gap: 0.5rem; margin-top: 1rem; }
 .row button { flex: 1; }
 
@@ -147,13 +176,10 @@ dialog h2 { margin-top: 0; }
   #training { flex-direction: row; }
   #panel { width: 15rem; overflow: auto; border-top: 0; border-left: 1px solid var(--line); }
   #stats { grid-template-columns: repeat(2, 1fr); }
-  #count { font-size: 40vh; }
+  #count { font-size: 32vh; }
 }
 
-/* Querformat und Fernseher: Fabrik links, Ausbau rechts */
+/* Breite Bildschirme */
 @media (min-width: 50rem) {
-  #game { max-width: 80rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0 3rem; }
-  #game header { grid-column: 1 / -1; }
-  #upgrades { grid-area: 2 / 2 / span 3; margin-top: 0; }
-  .machine { width: min(100%, 46vh); }
+  #game, #action { max-width: 44rem; }
 }

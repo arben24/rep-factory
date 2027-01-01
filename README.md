@@ -2,7 +2,7 @@
 
 Ein Incremental Game, das mit echten Fitnessübungen vor der Handykamera gesteuert wird.
 
-**Stand: Schritt 2 von 4**, ein kleines Spiel auf dem Handy mit Kniebeugen und Hampelmännern, 5 Upgrades und Offline-Fortschritt.
+**Stand:** Spiel auf dem Handy mit gezeichneter Fabrik. Eine Spielfigur macht die eigenen Bewegungen live mit. Erkannt werden Kniebeugen, Hampelmänner, Liegestütze (normal oder auf den Knien) und Plank. Neue Maschinen gibt es für Serien am Stück. Dazu kommen geführte Trainings, Erfolge und Offline-Fortschritt. Die Anzeige auf dem Fernseher ist zurückgestellt.
 
 ## Datenschutz
 
@@ -28,10 +28,12 @@ Beim ersten Start werden die Modelle geladen (15 MB, mit Prüfsumme).
 | `src/pose/` | Kamera und Posenerkennung, austauschbar über `PoseDetector` |
 | `src/counter/` | Kniewinkel, Kalibrierung und Zähler, ohne Browser testbar |
 | `src/game/` | Spiellogik und Spielstand, ohne Browser testbar |
-| `src/ui/` | Spielansicht, Skelett, Töne, Texte, Wake Lock |
+| `src/training.ts` | Trainingsablauf: verbindet Kamera, Zähler, Spiel und Anzeige |
+| `src/ui/` | Fabrik, Erfolge, Töne, Ansagen, Texte |
+| `src/ui/scene/` | Zeichnungen: Halle, Maschinen, Spielfigur |
 | `src/config.ts` | alle Schwellwerte und Balancing-Zahlen |
 
-`GameView` braucht nur einen `GameSnapshot` (reines JSON). Damit kann später auch der Fernseher das Spiel anzeigen.
+`FactoryView` braucht nur einen `GameSnapshot` (reines JSON). Damit kann später auch der Fernseher das Spiel anzeigen.
 
 Spieltempo über 12 Wochen simulieren: `PACING=1 npx vitest run tests/game.test.ts`
 

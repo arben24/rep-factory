@@ -1,4 +1,5 @@
 import type { CalibrationIssue } from '../counter/calibration';
+import { EXERCISE_IDS } from '../counter/types';
 import type { CounterStatus, ExerciseId, RejectReason, TrackingProblem } from '../counter/types';
 import type { UpgradeId } from '../game/state';
 import { CONFIG } from '../config';
@@ -32,24 +33,38 @@ export const PHASE_TEXT: Record<CounterStatus['phase'], string> = {
   down: 'unten',
 };
 
-export const EXERCISE_TEXT: Record<ExerciseId, string> = {
-  squat: 'Kniebeugen',
-  jumpingJack: 'Hampelmänner',
+const NAMES: Record<ExerciseId, readonly [one: string, many: string]> = {
+  squat: ['Kniebeuge', 'Kniebeugen'],
+  jumpingJack: ['Hampelmann', 'Hampelmänner'],
+  kneePushup: ['Liegestütz auf den Knien', 'Liegestütze auf den Knien'],
+  pushup: ['Liegestütz', 'Liegestütze'],
+  plank: ['Sekunde Plank', 'Sekunden Plank'],
+};
+/** Zum Beispiel "1 Kniebeuge" oder "30 Sekunden Plank". */
+export const amountText = (exercise: ExerciseId, amount: number): string =>
+  `${amount} ${NAMES[exercise][amount === 1 ? 0 : 1]}`;
+export const exerciseName = (exercise: ExerciseId): string => NAMES[exercise][1];
+
+export const countText = (counts: Record<ExerciseId, number>): string =>
+  EXERCISE_IDS.filter((id) => counts[id] > 0).map((id) => amountText(id, counts[id])).join(', ');
+
+export const gateText = (gate: { exercises: readonly ExerciseId[]; set: number }): string => {
+  const [first] = gate.exercises;
+  // Zählen beide Varianten, reicht der kurze Name.
+  const exercise = gate.exercises.includes('pushup') ? 'pushup' : first!;
+  const also = gate.exercises.includes('kneePushup') ? ' (auch Knie)' : '';
+  return `${amountText(exercise, gate.set)} am Stück${also}`;
 };
 
-/** Zum Beispiel "1 Kniebeuge und 12 Hampelmänner". */
-export const countText = (counts: Record<ExerciseId, number>): string =>
-  [
-    counts.squat > 0 && `${counts.squat} ${counts.squat === 1 ? 'Kniebeuge' : 'Kniebeugen'}`,
-    counts.jumpingJack > 0 && `${counts.jumpingJack} ${counts.jumpingJack === 1 ? 'Hampelmann' : 'Hampelmänner'}`,
-  ].filter(Boolean).join(' und ');
-
 const u = CONFIG.game.upgrades;
-const rate = (n: number) => `+${n.toLocaleString('de-DE')} Energie pro Sekunde`;
+const rate = (n: number) => `+${n.toLocaleString('de-DE')} Energie/s`;
 export const UPGRADE_TEXT: Record<UpgradeId, { name: string; effect: string }> = {
   crank: { name: 'Kurbelgenerator', effect: rate(u.crank.perSecond) },
   conveyor: { name: 'Förderband', effect: rate(u.conveyor.perSecond) },
   press: { name: 'Stanzpresse', effect: rate(u.press.perSecond) },
+  hammer: { name: 'Schmiedehammer', effect: rate(u.hammer.perSecond) },
+  furnace: { name: 'Hochofen', effect: rate(u.furnace.perSecond) },
+  turbine: { name: 'Turbine', effect: rate(u.turbine.perSecond) },
   gears: { name: 'Getriebe', effect: `+${u.gears.repBonus * 100} % Energie pro Wiederholung` },
-  storage: { name: 'Lager', effect: `läuft ${u.storage.hours} Stunde länger ohne dich` },
+  storage: { name: 'Lager', effect: `${u.storage.hours} Stunde länger Produktion ohne dich` },
 };

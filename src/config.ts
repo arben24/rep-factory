@@ -62,6 +62,8 @@ export const CONFIG = {
     maxRepMs: 8000,
     /** So weit dürfen die Füße wandern, als Anteil der Beinlänge im Bild. */
     maxFootDrift: 0.35,
+    /** Neigung des Oberkörpers gegen die Senkrechte. Darüber liegt oder stützt jemand, statt zu stehen. */
+    maxTilt: 60,
   },
 
   jumpingJack: {
@@ -79,6 +81,39 @@ export const CONFIG = {
     maxRepMs: 4000,
   },
 
+  /** Gilt für Liegestütze und Plank. */
+  floor: {
+    /** Mindestneigung des Oberkörpers gegen die Senkrechte in Grad. 90 = waagerecht. */
+    minTilt: 54,
+    /** Hüftwinkel: darunter ist der Po zu hoch oder die Person kniet sitzend. */
+    minHipAngle: 125,
+  },
+
+  pushup: {
+    smoothingMs: 60,
+    /** Ellbogenwinkel: darunter ist "unten", darüber "oben" erreicht. */
+    downAngle: 100,
+    upAngle: 138,
+    shallowAngle: 120,
+    minRepMs: 500,
+    maxRepMs: 10_000,
+  },
+
+  plank: {
+    /** So lange muss die Haltung ruhig sein, bevor die Sekunden zählen (rückwirkend). */
+    startMs: 3000,
+    /** Gerade Linie: kleinster Winkel an Hüfte und Knie. */
+    minHipAngle: 150,
+    minKneeAngle: 140,
+    /** Erlaubte Bewegung im Ellbogen. Mehr ist ein Liegestütz. */
+    maxElbowChange: 18,
+    /** Abstand der Schultern zum Boden als Anteil der Oberkörperlänge. Weniger heißt: liegt. */
+    minShoulderHeight: 0.4,
+  },
+
+  /** Längste Pause in ms, bei der eine Serie "am Stück" weiterläuft. */
+  setPauseMs: { squat: 5000, jumpingJack: 3000, kneePushup: 6000, pushup: 6000, plank: 1600 },
+
   game: {
     /**
      * Ertrag einer Wiederholung = base + seconds * Produktion pro Sekunde.
@@ -87,6 +122,10 @@ export const CONFIG = {
     exercises: {
       squat: { base: 100, seconds: 150, points: 2 },
       jumpingJack: { base: 40, seconds: 60, points: 1 },
+      kneePushup: { base: 150, seconds: 220, points: 3 },
+      pushup: { base: 220, seconds: 320, points: 4 },
+      /** Pro gehaltener Sekunde. */
+      plank: { base: 20, seconds: 30, points: 0.5 },
     },
     /** Trainingspunkte für das Tagesziel, z. B. 30 Kniebeugen und 40 Hampelmänner. */
     dailyGoal: 100,
@@ -106,6 +145,10 @@ export const CONFIG = {
     weeklyGoal: 3,
     /** Dauerhaft mehr Produktion je Stern. */
     starBonus: 0.1,
+    /** Dauerhaft mehr Produktion je Erfolg. */
+    achievementBonus: 0.02,
+    /** Zusätzliche Energie für ein vollständig geschafftes Training, als Anteil des dabei Verdienten. */
+    workoutBonus: 0.5,
     /** So lange läuft die Produktion ohne dich weiter, in Stunden. */
     storageHours: 2,
     /** Alle so viele Stufen verdoppelt eine Maschine ihre Leistung. */
@@ -114,10 +157,21 @@ export const CONFIG = {
       crank: { cost: 400, growth: 1.12, perSecond: 0.2 },
       conveyor: { cost: 9000, growth: 1.12, perSecond: 2.5 },
       press: { cost: 200_000, growth: 1.12, perSecond: 30 },
+      hammer: { cost: 5_000_000, growth: 1.12, perSecond: 400 },
+      furnace: { cost: 120_000_000, growth: 1.12, perSecond: 6000 },
+      turbine: { cost: 4_000_000_000, growth: 1.12, perSecond: 120_000 },
       /** Mehr Ertrag pro Wiederholung, je Stufe. */
       gears: { cost: 2500, growth: 2.6, repBonus: 0.15 },
       /** Zusätzliche Stunden Lager je Stufe. */
       storage: { cost: 4000, growth: 3, hours: 1, maxLevel: 10 },
+    },
+    /** Maschinen gibt es erst nach einer echten Leistung am Stück. Eine der Übungen genügt. */
+    unlocks: {
+      conveyor: { exercises: ['squat'], set: 10 },
+      press: { exercises: ['pushup', 'kneePushup'], set: 5 },
+      hammer: { exercises: ['jumpingJack'], set: 40 },
+      furnace: { exercises: ['pushup'], set: 10 },
+      turbine: { exercises: ['plank'], set: 60 },
     },
     /** Ab dieser Abwesenheit erscheint beim Öffnen eine Zusammenfassung. */
     welcomeBackMs: 60_000,
@@ -133,3 +187,4 @@ export const CONFIG = {
 
 export type SquatConfig = { [K in keyof typeof CONFIG.squat]: number };
 export type JumpingJackConfig = { [K in keyof typeof CONFIG.jumpingJack]: number };
+export type PushupConfig = { [K in keyof typeof CONFIG.pushup]: number };

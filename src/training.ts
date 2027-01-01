@@ -1,43 +1,71 @@
 import { CONFIG } from './config';
 import { ExerciseTracker } from './counter/tracker';
+import type { TrackerEvent } from './counter/tracker';
 import type { ExerciseId } from './counter/types';
-import type { RepResult } from './game/game';
+import { nextUnlockText } from './ui/progressText';
+import type { GameSnapshot, RepResult } from './game/game';
+import type { Counts } from './game/state';
+import type { WorkoutRun } from './game/workout';
 import { AutoModel } from './pose/autoModel';
 import { openCamera } from './pose/camera';
 import { createMediaPipeDetector } from './pose/mediapipe';
 import { PoseRecorder } from './pose/recording';
 import type { ModelVariant, PoseDetector, PoseFrame } from './pose/types';
 import { downloadJson } from './ui/download';
+import { strengthOf } from './ui/factoryView';
 import { formatNumber } from './ui/format';
 import { FpsMeter } from './ui/fpsMeter';
+import { prepare } from './ui/scene/canvas';
+import { Hall } from './ui/scene/hall';
+import { WorkerPose, drawWorker, fitWorker } from './ui/scene/worker';
 import { drawSkeleton } from './ui/skeleton';
 import { Sounds } from './ui/sounds';
-import { CALIBRATION_TEXT, EXERCISE_TEXT, PHASE_TEXT, PROBLEM_TEXT, REJECT_TEXT } from './ui/texts';
+import { CALIBRATION_TEXT, PHASE_TEXT, PROBLEM_TEXT, REJECT_TEXT, UPGRADE_TEXT, amountText, countText, exerciseName } from './ui/texts';
+import { voice } from './ui/voice';
 import { keepScreenAwake } from './ui/wakeLock';
+
+/** Verbindung zum Spiel. Das Training kennt die Spielregeln selbst nicht. */
+export interface TrainingHost {
+  rep(exercise: ExerciseId, amount: number, set: number): RepResult;
+  workoutDone(): void;
+  snapshot(): GameSnapshot;
+}
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const video = el<HTMLVideoElement>('video');
 const overlay = el<HTMLCanvasElement>('overlay');
+const sceneCanvas = el<HTMLCanvasElement>('scene');
 const countView = el('count');
-const exerciseView = el('exercise');
-const gainView = el('gain');
 const hintView = el('hint');
+const banner = el('banner');
 const modelSelect = el<HTMLSelectElement>('model-select');
 const recordButton = el<HTMLButtonElement>('record-button');
 const saveDialog = el<HTMLDialogElement>('save-dialog');
 
-const sounds = new Sounds();
+export const sounds = new Sounds();
 const tracker = new ExerciseTracker();
 const meter = new FpsMeter();
+const hall = new Hall();
+const worker = new WorkerPose();
 
 let detector: PoseDetector | null = null;
 let autoModel: AutoModel | null = null;
 let recorder: PoseRecorder | null = null;
 let notice: { text: string; bad: boolean; until: number } | null = null;
-let hadProblem = false;
+let banners: Array<{ title: string; text: string }> = [];
+let bannerUntil = 0;
+const PROBLEM_DELAY_MS = 1500;
+let problemSince: number | null = null;
+let problemShown = false;
 let lastStatsAt = 0;
+let lastDraw = 0;
+let lastRest = 0;
 let current: ExerciseId = 'squat';
-let onRep: ((exercise: ExerciseId) => RepResult) | null = null;
+let lastSet = 0;
+/** Ein neuer Rekord wird nur einmal pro Serie gefeiert. */
+let recordCelebrated = false;
+let host: TrainingHost | null = null;
+let workout: WorkoutRun | null = null;
 let stopAwake: (() => void) | null = null;
 let stream: MediaStream | null = null;
 /** Zählt Starts hoch, damit ein abgebrochener Start nicht später noch die Kamera öffnet. */
@@ -75,71 +103,200 @@ function switchModel(variant: ModelVariant, auto: boolean): void {
 
 function processFrame(frame: PoseFrame): void {
   recorder?.add(frame);
-  const event = tracker.update(frame);
-  if (event?.type === 'ready') {
+  worker.update(frame);
+  handle(tracker.update(frame), frame.t);
+
+  // Erst nach einem Moment melden: Beim Hinlegen sind die Beine kurz schlecht zu sehen.
+  if (!tracker.problem) {
+    problemSince = null;
+    problemShown = false;
+  } else {
+    problemSince ??= frame.t;
+    if (!problemShown && frame.t - problemSince > PROBLEM_DELAY_MS) {
+      problemShown = true;
+      sounds.lost();
+    }
+  }
+
+  if (workout?.tick(frame.t)) announceStep();
+  renderHud(frame.t);
+}
+
+function handle(event: TrackerEvent | null, t: number): void {
+  if (!event) return;
+  if (event.type === 'ready') {
     sounds.ready();
-    showNotice('Bereit, leg los!', false);
-  } else if (event?.type === 'rep') {
-    current = event.exercise;
-    celebrate(event.count, onRep?.(event.exercise));
-  } else if (event?.type === 'rejected') {
+    if (workout) announceStep();
+    else {
+      showNotice('Bereit, leg los!', false);
+      voice.say('Bereit, leg los!');
+    }
+    return;
+  }
+  if (event.type === 'rejected') {
     // Beim Umherlaufen bleibt es still, sonst piept es ständig.
     if (event.reason !== 'moved') sounds.rejected();
     showNotice(REJECT_TEXT[event.reason], true);
+    return;
   }
-  const hasProblem = tracker.problem !== null;
-  if (hasProblem && !hadProblem) sounds.lost();
-  hadProblem = hasProblem;
-  renderCount();
-  renderHint(frame.t);
+  if (!host) return;
+  current = event.exercise;
+  lastSet = event.set;
+  if (event.set === event.amount) recordCelebrated = false;
+  const previousRecord = host.snapshot().records[event.exercise];
+  const result = host.rep(event.exercise, event.amount, event.set);
+  celebrate(event, result, previousRecord);
+  advanceWorkout(event, t);
 }
 
-function celebrate(count: number, result: RepResult | undefined): void {
-  if (result?.goalReached) sounds.goal();
-  else sounds.rep(current, count);
+function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepResult, previousRecord: number): void {
   notice = null;
-  if (result?.starEarned) showNotice('Wochenziel geschafft, ein Stern für dich!', false);
-  else if (result?.goalReached) showNotice('Tagesziel geschafft!', false);
-  if (result) setText(gainView, `+${formatNumber(result.gain)} Energie`);
+  const isPlank = event.exercise === 'plank';
+  const milestone = event.set % 10 === 0;
+  if (!isPlank || event.set % 5 === 0) hall.rep(`+${formatNumber(result.gain * (isPlank ? 5 : 1))}`, milestone);
   countView.classList.remove('bump');
   void countView.offsetWidth; // startet die Animation neu
   countView.classList.add('bump');
+
+  let loud: 'unlock' | 'goal' | 'record' | null = null;
+  // Die ersten Wiederholungen überhaupt sind noch kein Rekord, den man feiern müsste.
+  if (result.record && !recordCelebrated && previousRecord >= (isPlank ? 10 : 3)) {
+    recordCelebrated = true;
+    loud = 'record';
+    banners.push({ title: 'Neuer Rekord!', text: `Mehr als ${amountText(event.exercise, previousRecord)} am Stück` });
+  }
+  for (const a of result.achievements) {
+    loud = 'goal';
+    banners.push({ title: a.name, text: a.text });
+  }
+  if (result.goalReached) {
+    loud = 'goal';
+    banners.push({ title: 'Tagesziel geschafft!', text: 'Morgen laufen deine Maschinen schneller' });
+  }
+  if (result.starEarned) banners.push({ title: 'Wochenziel geschafft!', text: 'Ein Stern für dauerhaft mehr Produktion' });
+  for (const id of result.unlocked) {
+    loud = 'unlock';
+    banners.unshift({ title: `${UPGRADE_TEXT[id].name} freigeschaltet!`, text: 'Die neue Maschine wartet in der Fabrik auf dich' });
+    voice.say(`${UPGRADE_TEXT[id].name} freigeschaltet!`);
+  }
+  if (loud) {
+    hall.confetti();
+    sounds[loud]();
+  } else sounds.rep(event.exercise, event.set);
 }
 
-function renderCount(): void {
-  setText(countView, String(tracker.counts[current]));
-  setText(exerciseView, EXERCISE_TEXT[current]);
+function advanceWorkout(event: Extract<TrackerEvent, { type: 'rep' }>, t: number): void {
+  const progress = workout?.add(event.exercise, event.amount, t);
+  if (!workout || !progress || progress === 'progress') return;
+  if (progress === 'finished') {
+    hall.confetti();
+    sounds.unlock();
+    voice.say('Training geschafft. Stark gemacht!');
+    banners.push({ title: 'Training geschafft!', text: 'Tippe auf „Fertig“ und hol dir die Belohnung' });
+    host?.workoutDone();
+    return;
+  }
+  sounds.goal();
+  const next = workout.step!;
+  voice.say(`Geschafft. ${Math.round((workout.restUntil! - t) / 1000)} Sekunden Pause. Danach ${amountText(next.exercise, next.amount)}.`);
 }
 
-function renderHint(now: number): void {
+function announceStep(): void {
+  const step = workout?.step;
+  if (!step) return;
+  sounds.ready();
+  voice.say(`Los geht's. ${amountText(step.exercise, step.amount)}.`);
+  showNotice(`Los: ${amountText(step.exercise, step.amount)}`, false);
+}
+
+function renderHud(now: number): void {
+  const s = host?.snapshot();
+  if (!s) return;
+  setText(el('hud-energy'), formatNumber(s.energy));
+  setText(el('hud-goal'), `Tagesziel ${Math.floor(s.points)} / ${s.dailyGoal}`);
+
+  const step = workout?.step ?? null;
+  const resting = workout?.restUntil ?? null;
+  el('skip-button').hidden = resting === null;
+  if (workout && resting !== null && step) {
+    const seconds = Math.max(0, Math.ceil((resting - now) / 1000));
+    if (seconds !== lastRest && seconds > 0 && seconds <= 3) sounds.tick();
+    lastRest = seconds;
+    setText(countView, String(seconds));
+    setText(el('exercise'), 'Pause');
+    setText(el('target'), `Danach ${amountText(step.exercise, step.amount)}`);
+  } else if (workout && step) {
+    setText(countView, `${workout.done}/${step.amount}`);
+    setText(el('exercise'), exerciseName(step.exercise));
+    setText(el('target'), `Runde ${step.round} von ${workout.plan.rounds}`);
+  } else {
+    setText(countView, String(lastSet));
+    setText(el('exercise'), lastSet > 0 ? exerciseName(current) + (current === 'plank' ? '' : ' am Stück') : '');
+    setText(el('target'), lastSet > 0 ? nextUnlockText(s, current, lastSet) : '');
+  }
+  countView.classList.toggle('long', countView.textContent!.length > 3);
+  // Zum Einrichten ist das Kamerabild groß, danach gehört der Platz der Fabrik.
+  const large = !tracker.calibration.done || problemShown;
+  el('camera').classList.toggle('large', large);
+
   if (notice && now > notice.until) notice = null;
-  const { problem, calibration } = tracker;
   let text = '';
   let bad = false;
-  if (!calibration.done) {
-    text = calibration.issue ? CALIBRATION_TEXT[calibration.issue] : 'Gut so, kurz still stehen';
-  } else if (problem) {
-    text = PROBLEM_TEXT[problem];
+  if (!tracker.calibration.done) {
+    text = tracker.calibration.issue ? CALIBRATION_TEXT[tracker.calibration.issue] : 'Gut so, kurz still stehen';
+  } else if (problemShown && tracker.problem) {
+    text = PROBLEM_TEXT[tracker.problem];
     bad = true;
-  } else if (notice) {
-    ({ text, bad } = notice);
-  }
+  } else if (notice) ({ text, bad } = notice);
   setText(hintView, text);
   hintView.classList.toggle('bad', bad);
+}
+
+function renderBanner(now: number): void {
+  if (now < bannerUntil) return;
+  const next = banners.shift();
+  banner.hidden = !next;
+  if (!next) return;
+  bannerUntil = now + 2600;
+  setText(el('banner-title'), next.title);
+  setText(el('banner-text'), next.text);
 }
 
 function renderStats(now: number): void {
   if (now - lastStatsAt < 250) return;
   lastStatsAt = now;
   const m = meter.read();
-  const { angle, phase } = tracker.squat.status;
+  const status = tracker.onFloor ? tracker.pushup.status : tracker.squat.status;
   setText(el('fps'), m ? m.fps.toFixed(0) : '–');
   el('fps').classList.toggle('bad', m !== null && m.fps < 15);
   setText(el('camera-fps'), m ? m.cameraFps.toFixed(0) : '–');
   setText(el('inference'), m ? `${m.inferenceMs.toFixed(0)} ms` : '–');
-  setText(el('angle'), angle === null ? '–' : `${angle.toFixed(0)}°`);
-  setText(el('phase'), PHASE_TEXT[phase]);
+  setText(el('angle'), status.angle === null ? '–' : `${status.angle.toFixed(0)}°`);
+  setText(el('phase'), PHASE_TEXT[status.phase]);
   if (recorder) setText(recordButton, `Stopp (${Math.round(recorder.durationMs / 1000)} s)`);
+}
+
+function drawScene(now: number): void {
+  if (!stream || !host) return;
+  requestAnimationFrame(drawScene);
+  if (now - lastDraw < 30) return;
+  const dt = Math.min(0.1, (now - lastDraw) / 1000);
+  lastDraw = now;
+  const view = prepare(sceneCanvas);
+  if (!view) return;
+  const s = host.snapshot();
+  hall.draw(view.ctx, view.w, view.h, dt, s, {
+    hour: new Date().getHours(),
+    progress: tracker.calibration.done ? tracker.progress : null,
+    figure: (floorY, size) => {
+      const figure = worker.figure;
+      if (!figure) return;
+      // Rechts steht der Kraftkolben.
+      const fit = fitWorker(figure, size, 6, view.w * 0.84);
+      drawWorker(view.ctx, figure, fit.x, floorY, fit.size, strengthOf(s));
+    },
+  });
+  renderBanner(now);
 }
 
 function onVideoFrame(_now: number, metadata: VideoFrameCallbackMetadata): void {
@@ -171,19 +328,25 @@ function onVideoFrame(_now: number, metadata: VideoFrameCallbackMetadata): void 
 
 function resetCounts(): void {
   tracker.reset();
-  hadProblem = false;
+  worker.reset();
+  hall.reset();
+  problemSince = null;
+  problemShown = false;
   notice = null;
-  setText(gainView, '');
-  renderCount();
+  banners = [];
+  bannerUntil = 0;
+  banner.hidden = true;
+  lastSet = 0;
+  recordCelebrated = false;
 }
 
 /** Öffnet die Kamera und lädt beim ersten Mal das Modell. */
 export async function startTraining(
-  rep: (exercise: ExerciseId) => RepResult,
+  options: { host: TrainingHost; workout: WorkoutRun | null; kneePushups: boolean },
   status: (text: string) => void,
 ): Promise<boolean> {
   const id = ++run;
-  await sounds.unlock();
+  await sounds.start();
   status('Kamera wird geöffnet …');
   const opened = await openCamera(video);
   const cancelled = () => {
@@ -204,16 +367,18 @@ export async function startTraining(
   }
   if (cancelled()) return false;
   stream = opened;
-  onRep = rep;
+  ({ host, workout } = options);
+  tracker.kneePushups = options.kneePushups;
   meter.reset();
   resetCounts();
   stopAwake = keepScreenAwake();
   video.requestVideoFrameCallback(onVideoFrame);
+  requestAnimationFrame(drawScene);
   return true;
 }
 
 /** Gibt die Wiederholungen der Einheit zurück. */
-export function stopTraining(): Record<ExerciseId, number> {
+export function stopTraining(): Counts {
   run += 1;
   if (recorder) toggleRecording();
   for (const track of stream?.getTracks() ?? []) track.stop();
@@ -221,7 +386,8 @@ export function stopTraining(): Record<ExerciseId, number> {
   video.srcObject = null;
   stopAwake?.();
   stopAwake = null;
-  onRep = null;
+  host = null;
+  workout = null;
   return tracker.counts;
 }
 
@@ -238,9 +404,10 @@ function toggleRecording(): void {
   recorder = null;
   recordButton.classList.remove('active');
   setText(recordButton, 'Aufnehmen');
-  setText(el('save-counted'), `${counted.squat} Kniebeugen, ${counted.jumpingJack} Hampelmänner`);
+  setText(el('save-counted'), countText(counted) || 'nichts');
   const exercise = el<HTMLSelectElement>('save-exercise');
-  exercise.value = counted.jumpingJack > counted.squat ? 'jumpingJack' : 'squat';
+  exercise.value = (Object.entries(counted) as Array<[ExerciseId, number]>)
+    .filter(([id]) => id !== 'plank').sort((a, b) => b[1] - a[1])[0]![0];
   const actual = el<HTMLInputElement>('save-actual');
   actual.value = '';
   saveDialog.returnValue = '';
@@ -258,6 +425,7 @@ function toggleRecording(): void {
 }
 
 el('reset-button').addEventListener('click', resetCounts);
+el('skip-button').addEventListener('click', () => workout?.skip(performance.now()));
 recordButton.addEventListener('click', toggleRecording);
 modelSelect.addEventListener('change', () => {
   const choice = modelSelect.value;

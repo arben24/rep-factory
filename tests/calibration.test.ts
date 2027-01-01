@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config';
 import { Calibration, checkFraming } from '../src/counter/calibration';
 import { AutoModel } from '../src/pose/autoModel';
+import { readRecording } from '../src/pose/recording';
+import type { PoseRecording } from '../src/pose/recording';
 import type { PoseFrame } from '../src/pose/types';
 import { bodyFrame } from './helpers/synthetic';
 
@@ -29,6 +33,15 @@ describe('Kalibrierung', () => {
     expect(c.update(standing(CONFIG.calibration.holdMs + 50))).toBe(false);
     expect(c.done).toBe(true);
   });
+});
+
+it('akzeptiert den Beginn direkt in der Stützhaltung', () => {
+  const recording: PoseRecording = JSON.parse(
+    gunzipSync(readFileSync(new URL('./fixtures/pushup.json.gz', import.meta.url))).toString());
+  const c = new Calibration();
+  const frames = readRecording(recording).filter((f) => f.t > 7000);
+  expect(frames.findIndex((f) => c.update(f))).toBeLessThan(45);
+  expect(c.done).toBe(true);
 });
 
 describe('Automatische Modellwahl', () => {

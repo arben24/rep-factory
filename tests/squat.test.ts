@@ -138,6 +138,6 @@ describe('Schlechte Sicht', () => {
     const counter = new SquatCounter();
     play(counter, { seconds: 3, body: (s) => both(s < 2.5 ? squatAngle(s / 2.5, 88) : 172) });
     counter.reset();
-    expect(counter.status).toEqual({ count: 0, phase: 'unknown', angle: null, problem: null });
+    expect(counter.status).toEqual({ count: 0, phase: 'unknown', angle: null, progress: 0, problem: null });
   });
 });

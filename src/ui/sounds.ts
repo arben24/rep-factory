@@ -1,20 +1,31 @@
 import type { ExerciseId } from '../counter/types';
 
+/** Pentatonik: klingt in jeder Reihenfolge gut. */
+const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760];
+
 /** Kurze, gut unterscheidbare Töne. Muss nach einem Tippen gestartet werden. */
 export class Sounds {
   private context: AudioContext | null = null;
 
-  async unlock(): Promise<void> {
+  async start(): Promise<void> {
     this.context ??= new AudioContext();
     await this.context.resume();
   }
 
-  /** Kniebeuge und Hampelmann klingen verschieden, jede zehnte Wiederholung länger. */
-  rep(exercise: ExerciseId, count: number): void {
-    if (count % 10 === 0) this.play([[660, 0.1], [880, 0.1], [1320, 0.25]]);
-    else if (exercise === 'squat') this.play([[880, 0.07], [1175, 0.13]]);
-    else this.play([[1319, 0.11]]);
+  /** Die Tonhöhe steigt mit der Serie, jede zehnte Wiederholung klingt länger. */
+  rep(exercise: ExerciseId, set: number): void {
+    const note = SCALE[Math.min(SCALE.length - 1, (set - 1) % 10)]! * (set > 10 ? 1.122 : 1);
+    if (exercise === 'plank') {
+      if (set % 10 === 0) this.play([[784, 0.1], [1047, 0.2]]);
+      else this.play([[392, 0.05]]);
+    } else if (set % 10 === 0) this.play([[note * 0.75, 0.08], [note, 0.08], [note * 1.5, 0.3]]);
+    else if (exercise === 'jumpingJack') this.play([[note * 1.2, 0.11]]);
+    else this.play([[note, 0.07], [note * 1.335, 0.15]]);
   }
+  record(): void { this.play([[784, 0.09], [988, 0.09], [1319, 0.3]]); }
+  unlock(): void { this.play([[392, 0.14], [523, 0.14], [659, 0.14], [784, 0.14], [1047, 0.5]]); }
+  tick(): void { this.play([[660, 0.08]]); }
+  buy(): void { this.play([[330, 0.05], [494, 0.09]]); }
   goal(): void { this.play([[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.4]]); }
   ready(): void { this.play([[523, 0.12], [659, 0.12], [784, 0.2]]); }
   rejected(): void { this.play([[260, 0.16]]); }

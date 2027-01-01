@@ -14,6 +14,14 @@ export interface LegReading {
   legLength: number;
 }
 
+/** Neigung des Oberkörpers gegen die Senkrechte in Grad: 0 = aufrecht, 90 = waagerecht. */
+export function torsoTilt(world: Point[]): number {
+  const mid = (axis: 'x' | 'y' | 'z', a: number, b: number) => (world[a]![axis] + world[b]![axis]) / 2;
+  const along = (axis: 'x' | 'y' | 'z') =>
+    mid(axis, LM.leftShoulder, LM.rightShoulder) - mid(axis, LM.leftHip, LM.rightHip);
+  return (Math.atan2(Math.hypot(along('x'), along('z')), -along('y')) * 180) / Math.PI;
+}
+
 const LEGS = [
   [LM.leftHip, LM.leftKnee, LM.leftAnkle],
   [LM.rightHip, LM.rightKnee, LM.rightAnkle],

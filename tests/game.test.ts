@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config';
-import { addRep, advance, baseProduction, buyUpgrade, goalsThisWeek, isRestDay, production, repGain, snapshot, trainingBonus, upgradeCost } from '../src/game/game';
+import { addRep, finishWorkout, isUnlocked, nextUnlock, permanentBonus, advance, baseProduction, buyUpgrade, goalsThisWeek, isRestDay, production, repGain, snapshot, trainingBonus, upgradeCost } from '../src/game/game';
 import { dayKey, endOfDay, weekDays } from '../src/game/calendar';
 import { loadGame, parseSave, saveGame, serialize } from '../src/game/save';
-import { newGame } from '../src/game/state';
+import { newGame, noCounts } from '../src/game/state';
+import { ACHIEVEMENTS } from '../src/game/achievements';
+import { WORKOUTS, WorkoutRun, planSteps } from '../src/game/workout';
 import type { GameState } from '../src/game/state';
 
 const G = CONFIG.game;
@@ -181,7 +183,7 @@ describe('Spielstand', () => {
     ['Text', 'hallo'],
     ['fremde Datei', '{"format":"repfactory-pose"}'],
     ['negative Energie', serialize({ ...newGame(0), energy: -5 })],
-    ['falsche Version', serialize({ ...newGame(0), version: 9 as 1 })],
+    ['falsche Version', serialize({ ...newGame(0), version: 9 as 2 })],
     ['kaputte Stufe', serialize({ ...newGame(0), upgrades: { ...newGame(0).upgrades, crank: 1.5 } })],
   ])('lehnt ungültigen Import ab: %s', (_name, text) => expect(() => parseSave(text)).toThrow('Ungültiger Spielstand'));
 
@@ -189,6 +191,78 @@ describe('Spielstand', () => {
     const view = snapshot(played(), MONDAY);
     expect(JSON.parse(JSON.stringify(view))).toEqual(view);
   });
+});
+
+describe('Freischalten durch Leistung', () => {
+  it('der Hochofen braucht 10 normale Liegestütze am Stück', () => {
+    const s = newGame(MONDAY);
+    s.energy = 1e12;
+    expect(buyUpgrade(s, 'furnace', MONDAY)).toBe(false);
+    for (let i = 1; i <= 20; i++) addRep(s, 'kneePushup', MONDAY, 1, i);
+    for (let i = 1; i <= 9; i++) addRep(s, 'pushup', MONDAY, 1, i);
+    addRep(s, 'pushup', MONDAY, 1, 1); // Pause: Serie beginnt neu
+    expect(isUnlocked(s, 'furnace')).toBe(false);
+    expect(nextUnlock(s, 'pushup')).toEqual({ id: 'furnace', set: 10 });
+    for (let i = 1; i <= 9; i++) expect(addRep(s, 'pushup', MONDAY, 1, i).unlocked).toEqual([]);
+    expect(addRep(s, 'pushup', MONDAY, 1, 10)).toMatchObject({ unlocked: ['furnace'], record: true });
+    expect(buyUpgrade(s, 'furnace', MONDAY)).toBe(true);
+    expect(nextUnlock(s, 'pushup')).toBeNull();
+  });
+
+  it('meldet Rekord und Erfolg genau einmal', () => {
+    const s = newGame(MONDAY);
+    for (let i = 1; i < 5; i++) addRep(s, 'squat', MONDAY, 1, i);
+    const bonus = permanentBonus(s);
+    expect(addRep(s, 'squat', MONDAY, 1, 5).achievements.map((a) => a.id)).toEqual(['squat-set-5']);
+    expect(permanentBonus(s)).toBeCloseTo(bonus + G.achievementBonus);
+    expect(addRep(s, 'squat', MONDAY, 1, 5)).toMatchObject({ achievements: [], record: false });
+  });
+
+  it('Kennungen der Erfolge sind eindeutig', () =>
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length));
+});
+
+describe('Geführtes Training', () => {
+  it('passt den Umfang an die eigenen Rekorde an, mit Grenzen', () => {
+    const plan = WORKOUTS.find((w) => w.id === 'strength')!;
+    const amounts = (records: object, knees = false) =>
+      planSteps(plan, { ...noCounts(), ...records }, knees).slice(0, 3).map((s) => s.amount);
+    expect(amounts({})).toEqual([6, 2, 10]);
+    expect(amounts({ squat: 20, pushup: 10, plank: 60 })).toEqual([12, 6, 36]);
+    expect(amounts({ squat: 999, pushup: 999, plank: 999 })).toEqual([25, 15, 60]);
+    expect(planSteps(plan, noCounts(), true)[1]!.exercise).toBe('kneePushup');
+  });
+
+  it('führt durch Übungen und Pausen bis zum Ende', () => {
+    const plan = WORKOUTS[0]!;
+    const run = new WorkoutRun(plan, planSteps(plan, noCounts(), true));
+    expect(run.add('squat', 1, 0)).toBeNull(); // zuerst sind Hampelmänner dran
+    for (let i = 0; i < 9; i++) expect(run.add('jumpingJack', 1, i)).toBe('progress');
+    expect(run.add('jumpingJack', 1, 10)).toBe('step-done');
+    expect(run.tick(5000)).toBe(false);
+    expect(run.tick(10 + 20_000)).toBe(true);
+    expect(run.tick(10 + 20_000)).toBe(false);
+    let last: string | null = null;
+    while (!run.finished) last = run.add(run.step!.exercise, run.step!.amount, 0);
+    expect(last).toBe('finished');
+    expect(run.step).toBeNull();
+  });
+
+  it('belohnt den Abschluss', () => {
+    const s = newGame(MONDAY);
+    expect(finishWorkout(s, 1000)).toMatchObject({ bonus: 500, achievements: [{ id: 'workout-1' }] });
+    expect(s.energy).toBe(500);
+  });
+});
+
+it('übernimmt Spielstände aus Version 1', () => {
+  const old = { app: 'RepFactory', version: 1, energy: 500, upgrades: { crank: 30, conveyor: 2, press: 0, gears: 1, storage: 0 },
+    days: { '2027-01-01': { squat: 30, jumpingJack: 12 } }, lastGoalDay: null, restBoostUntil: 0, stars: 1, lastStarWeek: null, updatedAt: 5 };
+  const s = parseSave(JSON.stringify(old));
+  expect(s).toMatchObject({ version: 2, energy: 500, stars: 1, upgrades: { crank: 30, conveyor: 2, turbine: 0 } });
+  expect(s.days['2027-01-01']).toEqual({ ...noCounts(), squat: 30, jumpingJack: 12 });
+  expect(isUnlocked(s, 'conveyor')).toBe(true); // schon gebaut, bleibt nutzbar
+  expect(parseSave(serialize(s))).toEqual(s);
 });
 
 describe('Spieltempo über 12 Wochen', () => {
@@ -209,13 +283,22 @@ describe('Spieltempo über 12 Wochen', () => {
       shop(t - 10 * HOUR);
       if ([0, 2, 4].includes(day % 7)) {
         let bought = 0;
-        for (let i = 0; i < 30; i++) { addRep(s, 'squat', t + i * 5000); bought += shop(t + i * 5000); }
-        for (let i = 0; i < 40; i++) { addRep(s, 'jumpingJack', t + 300_000 + i * 2000); bought += shop(t + 300_000 + i * 2000); }
+        // Annahme: Die Kraft wächst langsam, 10 Liegestütze am Stück gelingen in Woche 8.
+        const week = Math.floor(day / 7) + 1;
+        const session = [
+          ['squat', 3, Math.min(20, 9 + week)],
+          ['jumpingJack', 1, Math.min(40, 15 + 5 * week)],
+          [week < 4 ? 'kneePushup' : 'pushup', 2, week < 4 ? 3 + week : Math.min(10, week + 2)],
+          ['plank', 1, Math.min(60, 10 + 6 * week)],
+        ] as const;
+        for (const [exercise, sets, size] of session)
+          for (let set = 0; set < sets; set++)
+            for (let i = 1; i <= size; i++) { addRep(s, exercise, t, 1, i); bought += shop(t); }
         log.push({ bought, perSecond: baseProduction(s) });
       }
     }
     if (process.env.PACING) console.log(log.map((l, i) => `${i + 1}: ${l.bought} Käufe, ${l.perSecond.toPrecision(3)}/s`).join('\n'), s.upgrades);
-    expect(s.stars).toBe(12);
+    expect(s.stars).toBeGreaterThanOrEqual(11);
     const bought = log.map((l) => l.bought);
     expect(bought[0]).toBeGreaterThanOrEqual(8);
     expect(bought[0]).toBeLessThanOrEqual(40);

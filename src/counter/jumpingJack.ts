@@ -2,7 +2,7 @@ import { CONFIG } from '../config';
 import type { JumpingJackConfig } from '../config';
 import { LM } from '../pose/types';
 import type { PoseFrame } from '../pose/types';
-import { SmoothingFilter, jointAngle } from './geometry';
+import { SmoothingFilter, clamp01, jointAngle } from './geometry';
 import { isVisible } from './legs';
 import type { CounterEvent, CounterStatus, ExerciseCounter } from './types';
 
@@ -52,7 +52,7 @@ export class JumpingJackCounter implements ExerciseCounter {
 
   /** phase "down" heißt hier geschlossen, "up" offen. angle ist der Armwinkel. */
   get status(): CounterStatus {
-    return { count: this.count, phase: this.phase, angle: this.arms, problem: this.problem };
+    return { count: this.count, phase: this.phase, angle: this.arms, progress: clamp01(((this.arms ?? 0) - this.config.armsDown) / (this.config.armsUp - this.config.armsDown)), problem: this.problem };
   }
 
   reset(): void {
@@ -100,7 +100,7 @@ export class JumpingJackCounter implements ExerciseCounter {
     if (duration < c.minRepMs) return { type: 'rejected', reason: 'too-fast' };
     if (duration > c.maxRepMs) return { type: 'rejected', reason: 'too-slow' };
     this.count += 1;
-    return { type: 'rep', count: this.count, durationMs: duration, depth: attempt };
+    return { type: 'rep', count: this.count, amount: 1 };
   }
 
   private loseTrack(): void {

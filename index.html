@@ -16,35 +16,35 @@
   </head>
   <body>
     <main id="game">
-      <header><h1>RepFactory</h1></header>
-      <section id="status" aria-label="Fabrik"></section>
-      <section id="action">
-        <button id="train-button" class="primary">Training starten</button>
-        <p id="message" role="status"></p>
-      </section>
-      <section id="upgrades">
-        <h2>Ausbauen</h2>
+      <h1 class="sr">RepFactory</h1>
+      <header id="status" aria-label="Spielstand"></header>
+      <p id="message" role="status"></p>
+      <section id="tower" aria-label="Fabrik"></section>
+      <section id="workshop">
+        <h2>Werkstatt</h2>
         <div id="shop"></div>
       </section>
       <section id="help">
         <details>
           <summary>So stellst du das Handy auf</summary>
           <ul>
-            <li>Hochkant, etwa auf Hüfthöhe, rund 2 m entfernt</li>
-            <li>Kniebeugen: etwa 45° zur Kamera gedreht</li>
-            <li>Hampelmänner: eher frontal, auch mit Schritten statt Sprüngen</li>
+            <li>Kniebeugen und Hampelmänner: hochkant, etwa auf Hüfthöhe, rund 2 m entfernt</li>
+            <li>Kniebeugen etwa 45° zur Kamera gedreht, Hampelmänner eher frontal</li>
+            <li>Liegestütze und Plank: Handy tiefer stellen, du liegst seitlich zur Kamera. Kopf bis Hüfte müssen im Bild sein</li>
             <li>Gutes Licht, das Fenster nicht im Rücken</li>
           </ul>
-          <p>Welche Übung du machst, erkennt das Spiel selbst.</p>
+          <p>Welche Übung du machst, erkennt das Spiel selbst. Stell dich zu Beginn einmal aufrecht ganz ins Bild.</p>
         </details>
         <details>
           <summary>So funktioniert die Fabrik</summary>
-          <p>Eine Kniebeuge zählt 2 Punkte, ein Hampelmann 1 Punkt. Bei 100 Punkten ist das Tagesziel erreicht, danach sinkt der Bonus.</p>
+          <p>Jede Wiederholung bringt Energie, damit baust du Maschinen. Neue Maschinen schaltest du mit Serien am Stück frei.</p>
+          <p>Bei 100 Punkten ist das Tagesziel erreicht, danach sinkt der Bonus. Eine Kniebeuge zählt 2 Punkte, ein Hampelmann 1, ein Liegestütz 3 bis 4, zwei Sekunden Plank 1.</p>
           <p>Der Tag danach ist Ruhetag: Deine Maschinen laufen schneller, auch ohne Training. Drei Tagesziele in einer Woche bringen einen Stern mit dauerhaft 10 % mehr Produktion.</p>
           <p>Verpasste Tage kosten nichts.</p>
         </details>
         <details>
-          <summary>Spielstand</summary>
+          <summary>Einstellungen und Spielstand</summary>
+          <label class="check"><input id="voice" type="checkbox" /> Ansagen vorlesen</label>
           <div class="row">
             <button id="export-button">Exportieren</button>
             <button id="import-button">Importieren</button>
@@ -54,19 +54,27 @@
         </details>
         <p class="privacy">Das Kamerabild bleibt auf diesem Gerät. Es wird weder gespeichert noch gesendet.</p>
       </section>
+      <nav id="action">
+        <button id="trophy-button">Erfolge <b id="trophy-count"></b></button>
+        <button id="train-button" class="primary">Training starten</button>
+      </nav>
     </main>
 
     <main id="training" hidden>
       <div id="stage">
-        <video id="video" playsinline muted></video>
-        <canvas id="overlay"></canvas>
+        <canvas id="scene"></canvas>
+        <div id="camera" class="large">
+          <video id="video" playsinline muted></video>
+          <canvas id="overlay"></canvas>
+        </div>
         <div id="hud">
           <div id="hud-top"><strong id="hud-energy"></strong><span id="hud-goal"></span></div>
           <div id="hud-count">
             <div id="count" aria-live="polite">0</div>
             <div id="exercise"></div>
-            <div id="gain"></div>
+            <div id="target"></div>
           </div>
+          <div id="banner" role="status" hidden><strong id="banner-title"></strong><span id="banner-text"></span></div>
           <div id="hint" role="status"></div>
         </div>
       </div>
@@ -94,10 +102,36 @@
         </div>
         <div class="actions">
           <button id="diagnose-button">Diagnose</button>
+          <button id="skip-button" hidden>Pause beenden</button>
           <button id="finish-button" class="primary">Fertig</button>
         </div>
       </footer>
     </main>
+
+    <dialog id="plan-dialog">
+      <h2 tabindex="-1" autofocus>Training</h2>
+      <fieldset>
+        <legend>Liegestütze</legend>
+        <label><input type="radio" name="variant" id="variant-knees" /> auf den Knien</label>
+        <label><input type="radio" name="variant" id="variant-full" /> normal</label>
+      </fieldset>
+      <button type="button" id="free-button" class="plan"><b>Freies Training</b><span class="about">Mach, worauf du Lust hast, in beliebiger Reihenfolge</span></button>
+      <div id="plans"></div>
+      <button type="button" class="close">Abbrechen</button>
+    </dialog>
+
+    <dialog id="trophy-dialog">
+      <h2 tabindex="-1" autofocus>Erfolge</h2>
+      <p id="trophy-summary"></p>
+      <ul id="trophies"></ul>
+      <button type="button" class="close primary">Schließen</button>
+    </dialog>
+
+    <dialog id="summary-dialog">
+      <h2>Gut gemacht!</h2>
+      <ul id="summary"></ul>
+      <button type="button" class="close primary">Zur Fabrik</button>
+    </dialog>
 
     <dialog id="save-dialog">
       <form method="dialog">
@@ -108,6 +142,8 @@
           <select id="save-exercise">
             <option value="squat">Kniebeugen</option>
             <option value="jumpingJack">Hampelmänner</option>
+            <option value="kneePushup">Liegestütze auf den Knien</option>
+            <option value="pushup">Liegestütze</option>
             <option value="none">Keine (z. B. Umherlaufen)</option>
           </select>
         </label>

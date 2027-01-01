@@ -182,8 +182,14 @@ export const CONFIG = {
       ship: { squat: 420, jumpingJack: 300, pushup: 150, plank: 450 },
       plane: { squat: 750, jumpingJack: 600, pushup: 300, plank: 850 },
       rocket: { squat: 1500, jumpingJack: 1200, pushup: 600, plank: 1700 },
+      fireTruck: { squat: 2250, jumpingJack: 2700, pushup: 720, plank: 2700 },
+      bus: { squat: 9900, jumpingJack: 8100, pushup: 3600, plank: 9900 },
+      submarine: { squat: 18_000, jumpingJack: 12_600, pushup: 8100, plank: 22_500 },
+      helicopter: { squat: 37_800, jumpingJack: 27_000, pushup: 13_500, plank: 40_500 },
+      airship: { squat: 67_500, jumpingJack: 54_000, pushup: 27_000, plank: 76_500 },
+      station: { squat: 135_000, jumpingJack: 108_000, pushup: 54_000, plank: 153_000 },
     },
-    projectRoundFactor: 90,
+    projectRoundFactor: 8100,
     /** Die Stadt wächst nur mit echtem Training: Trainingspunkte werden zu Bausteinen. */
     city: {
       /** 20 Punkte sind 10 Kniebeugen. Ein Tagesziel bringt also 5 Bausteine. */
@@ -212,6 +218,13 @@ export const CONFIG = {
         wheel: { residents: [], boost: 0.6, projects: 4 },
         stadium: { residents: [], boost: 0.7, projects: 5 },
         observatory: { residents: [], boost: 0.8, projects: 6 },
+        /** Feuerwache und Stromspeicher helfen zusätzlich beim Erhalt, siehe care. */
+        firehouse: { residents: [], boost: 0.5, projects: 7 },
+        storage: { residents: [], boost: 0.5, projects: 8 },
+        school: { residents: [], boost: 0.85, projects: 9 },
+        hospital: { residents: [], boost: 0.9, projects: 10 },
+        castle: { residents: [], boost: 1, projects: 11 },
+        dome: { residents: [60, 130, 260], boost: 0, projects: 12 },
         /** Geschenke aus Aufträgen: kosten keine Bausteine und haben nur eine Stufe. */
         playground: { residents: [], boost: 0.6, projects: 0 },
         fountain: { residents: [], boost: 0.6, projects: 0 },
@@ -219,6 +232,10 @@ export const CONFIG = {
         pool: { residents: [], boost: 0.6, projects: 0 },
         balloon: { residents: [], boost: 0.6, projects: 0 },
         statue: { residents: [], boost: 0.6, projects: 0 },
+        carousel: { residents: [], boost: 0.6, projects: 0 },
+        zoo: { residents: [], boost: 0.6, projects: 0 },
+        icerink: { residents: [], boost: 0.6, projects: 0 },
+        lighthouse: { residents: [], boost: 0.6, projects: 0 },
       },
     },
     /**
@@ -235,6 +252,12 @@ export const CONFIG = {
       needMax: 30,
       /** So viele Tage reicht die volle Stadtbatterie. */
       batteryDays: 3,
+      /** Jede Stufe eines Stromspeichers verlängert das, bis zur Obergrenze. */
+      extraDaysPerLevel: 0.5,
+      extraDaysMax: 2,
+      /** Jede Stufe einer Feuerwache senkt den Verschleiß um diesen Anteil, bis zur Obergrenze. */
+      wearCutPerLevel: 0.08,
+      wearCutMax: 0.4,
       /** Plank lädt mehrfach, der Generator ist schließlich dafür da. */
       plankCharge: 4,
       /** Ohne Strom helfen die Bewohner nur noch so viel mit. */

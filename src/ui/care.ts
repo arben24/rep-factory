@@ -49,7 +49,7 @@ function powerCard(power: PowerView): HTMLElement {
   title.textContent = powerText(power);
   head.append(battery(power), title);
   const text = document.createElement('p');
-  const missing = power.need * K.batteryDays * (1 - power.level);
+  const missing = power.capacity * (1 - power.level);
   text.textContent = [
     power.on ? '' : 'Im Dunkeln helfen die Bewohner nur halb so viel mit. Schon deine erste Wiederholung macht das Licht wieder an.',
     `Die Stadt verbraucht am Tag so viel, wie ${squats(power.need)} liefern.`,

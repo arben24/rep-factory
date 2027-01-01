@@ -17,6 +17,14 @@ const GIVERS: readonly Giver[] = [
   { name: 'Gärtner Tom', wish: 'Die Bäume im Park haben Durst.', skin: '#f0c49a', hair: '#c9803a', shirt: '#4f9d4a', look: 'short' },
   { name: 'Ärztin Lena', wish: 'Ein gutes Vorbild hilft mehr als jedes Rezept.', skin: '#8f5f3f', hair: '#1f1a18', shirt: '#e9edf2', look: 'bun' },
   { name: 'Feuerwehrmann Max', wish: 'Der Schlauchturm braucht Schwung.', skin: '#e8b48c', hair: '#e0574b', shirt: '#3a4552', look: 'cap' },
+  { name: 'Friseurin Samira', wish: 'Ohne Strom kein Föhn. Hilfst du mir aus?', skin: '#c98f66', hair: '#7b3fa0', shirt: '#ff8ab0', look: 'long' },
+  { name: 'Busfahrer Piotr', wish: 'Mein Bus springt nicht an. Wir müssen schieben!', skin: '#f0c9a4', hair: '#33527a', shirt: '#5aa2f5', look: 'cap' },
+  { name: 'Köchin Mai', wish: 'Zwanzig Gäste, und der Herd ist kalt.', skin: '#efc79b', hair: '#f4f5f7', shirt: '#f4f5f7', look: 'cap' },
+  { name: 'Opa Heinz', wish: 'Früher habe ich das vor dem Frühstück gemacht. Zeig mal!', skin: '#f0c9a4', hair: '#dfe3e8', shirt: '#8a5a34', look: 'short' },
+  { name: 'Musikerin Zoe', wish: 'Gib mir den Takt vor, dann schreibe ich ein Lied!', skin: '#8f5f3f', hair: '#2f9f8f', shirt: '#ffb224', look: 'bun' },
+  { name: 'Mechaniker Deniz', wish: 'Die Hebebühne klemmt. Jetzt hilft nur Muskelkraft.', skin: '#d9a47a', hair: '#2b2420', shirt: '#3f84dd', look: 'short' },
+  { name: 'Bibliothekarin Ruth', wish: 'Die Bücher sind schwer, und das Regal ist hoch.', skin: '#e8b48c', hair: '#b9853f', shirt: '#4f9d4a', look: 'bun' },
+  { name: 'Fischer Hannes', wish: 'Das Netz ist voll! Allein ziehe ich das nie an Land.', skin: '#e8b48c', hair: '#ffb224', shirt: '#2f6fc0', look: 'cap' },
 ];
 
 const GIFT_GIVERS: Record<NonNullable<Quest['gift']>, Giver> = {
@@ -25,6 +33,10 @@ const GIFT_GIVERS: Record<NonNullable<Quest['gift']>, Giver> = {
   stage: { name: 'Kapellmeister Otto', wish: 'Wir proben seit Jahren in der Garage. Eine Bühne wäre ein Traum!', skin: '#f0c9a4', hair: '#8d949c', shirt: '#2d353f', look: 'short' },
   pool: { name: 'Bademeister Jo', wish: 'Ein Freibad, das wäre was!', skin: '#b57d54', hair: '#2b2420', shirt: '#5aa2f5', look: 'short' },
   balloon: { name: 'Ballonfahrer Emil', wish: 'Von oben ist deine Stadt bestimmt noch schöner.', skin: '#e8b48c', hair: '#8a5a34', shirt: '#c98b4a', look: 'cap' },
+  carousel: { name: 'Schausteller Rico', wish: 'Mein Karussell sucht ein Zuhause. Und jemanden, der es anschiebt!', skin: '#d9a47a', hair: '#2b2420', shirt: '#e0574b', look: 'short' },
+  zoo: { name: 'Tierpflegerin Nala', wish: 'Der Elefant braucht mehr Platz. Und Gesellschaft beim Turnen.', skin: '#8f5f3f', hair: '#1f1a18', shirt: '#4f9d4a', look: 'long' },
+  icerink: { name: 'Eisläuferin Svea', wish: 'Eine Eisbahn mitten in der Stadt, das wäre ein Traum!', skin: '#f0c9a4', hair: '#e9cf6a', shirt: '#8fe3ff', look: 'bun' },
+  lighthouse: { name: 'Kapitänin Frauke', wish: 'Unsere Schiffe brauchen ein Licht, das sie nach Hause bringt.', skin: '#e8b48c', hair: '#33445c', shirt: '#f4f5f7', look: 'cap' },
   statue: { name: 'Bürgermeisterin Inge', wish: 'So viel Fleiß verdient ein Denkmal!', skin: '#f0c9a4', hair: '#b9853f', shirt: '#33527a', look: 'bun' },
 };
 export const giverOf = (quest: Quest): Giver => (quest.gift ? GIFT_GIVERS[quest.gift] : GIVERS[quest.serial % GIVERS.length]!);

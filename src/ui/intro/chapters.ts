@@ -71,7 +71,7 @@ export const CHAPTERS: readonly Chapter[] = [
     id: 'projects', seconds: 10, title: 'Baue Fahrzeuge',
     caption: 'Deine Teile fliegen direkt ins Bauprojekt. Sind alle vier Materialien beisammen, ist der Traktor fertig. Danach warten größere Fahrzeuge.',
     details: [
-      'Nach dem Traktor kommen Lokomotive, Kran, Frachtschiff, Flugzeug und Rakete.',
+      'Zwölf Fahrzeuge warten: erst Lokomotive, Kran und Flugzeug, später auch U-Boot, Zeppelin und Raumstation.',
       'Die vier Balken zeigen, welches Material noch fehlt. So weißt du, welche Übung als Nächstes hilft.',
       'Jedes fertige Fahrzeug zieht in deine Stadt.',
     ],

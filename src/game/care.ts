@@ -1,7 +1,7 @@
 import { CONFIG } from '../config';
 import type { ExerciseId } from '../counter/types';
 import { dayKey } from './calendar';
-import { citySize, dailyNeed, powerCapacity, powered } from './city';
+import { citySize, dailyNeed, powerCapacity, powered, wearCut } from './city';
 import { MACHINE_IDS, machineOf } from './state';
 import type { Damage, GameState, MachineId } from './state';
 
@@ -55,7 +55,7 @@ export function passDays(s: GameState, now: number): boolean {
   for (let i = 0; i < days; i++) {
     care.power = Math.max(0, care.power - dailyNeed(s));
     const size = citySize(s);
-    care.wear += wearPerDay(size);
+    care.wear += wearPerDay(size) * (1 - wearCut(s));
     while (care.wear >= 1) {
       care.wear -= 1;
       if (care.damages.length < maxDamages(size)) breakSomething(s);

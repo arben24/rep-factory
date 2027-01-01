@@ -10,8 +10,8 @@ import { loadGame, parseSave, saveGame, serialize } from './game/save';
 import { newGame } from './game/state';
 import { MACHINE_IDS, machineOf, noMaterials } from './game/state';
 import type { Damage, GameState, MachineId, Quest } from './game/state';
-import { WORKOUTS, WorkoutRun, planSteps } from './game/workout';
-import type { WorkoutPlan } from './game/workout';
+import { WORKOUTS, WorkoutRun, planSteps, rescueWorkout } from './game/workout';
+import type { WorkoutPlan, WorkoutStep } from './game/workout';
 import { sounds, startTraining, stopTraining } from './training';
 import type { TrainingHost } from './training';
 import { downloadJson } from './ui/download';
@@ -221,29 +221,31 @@ function renderPlans(): void {
   el('plan-care').textContent = openRepairsText(state.care.damages);
   el('plan-quests').textContent = openQuestsText(state.quests);
   el<HTMLInputElement>(state.kneePushups ? 'variant-knees' : 'variant-full').checked = true;
+  const rescue = rescueWorkout(state);
+  const choices: Array<{ plan: WorkoutPlan; steps: WorkoutStep[] }> = WORKOUTS.map((plan) => ({ plan, steps: planSteps(plan, state.records, state.kneePushups) }));
   el('plans').replaceChildren(
-    ...WORKOUTS.map((plan) => {
+    ...[...(rescue ? [rescue] : []), ...choices].map(({ plan, steps }) => {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'plan';
+      button.className = plan === rescue?.plan ? 'plan rescue' : 'plan';
       button.innerHTML = '<b></b><span class="about"></span><span class="steps"></span>';
       button.querySelector('b')!.textContent = plan.name;
       button.querySelector('.about')!.textContent = plan.text;
-      const round = planSteps(plan, state.records, state.kneePushups).slice(0, plan.steps.length);
+      const round = steps.slice(0, steps.length / plan.rounds);
       button.querySelector('.steps')!.textContent =
-        `${plan.rounds} Runden: ${round.map((s) => amountText(s.exercise, s.amount)).join(', ')}`;
-      button.addEventListener('click', () => void begin(plan));
+        `${plan.rounds > 1 ? `${plan.rounds} Runden: ` : ''}${round.map((s) => amountText(s.exercise, s.amount)).join(', ')}`;
+      button.addEventListener('click', () => void begin({ plan, steps }));
       return button;
     }),
   );
 }
 
-async function begin(plan: WorkoutPlan | null): Promise<void> {
+async function begin(choice: { plan: WorkoutPlan; steps: WorkoutStep[] } | null): Promise<void> {
   planDialog.close();
   const button = el<HTMLButtonElement>('train-button');
   button.disabled = true;
   session = newSession();
-  const workout = plan ? new WorkoutRun(plan, planSteps(plan, state.records, state.kneePushups)) : null;
+  const workout = choice ? new WorkoutRun(choice.plan, choice.steps) : null;
   try {
     if (await startTraining({ host, workout, kneePushups: state.kneePushups }, say)) {
       say('');

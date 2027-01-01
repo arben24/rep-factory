@@ -5,14 +5,16 @@ export type MachineId = 'squat' | 'jumpingJack' | 'pushup' | 'plank';
 export const MACHINE_IDS: readonly MachineId[] = ['squat', 'jumpingJack', 'pushup', 'plank'];
 export const machineOf = (exercise: ExerciseId): MachineId => (exercise === 'kneePushup' ? 'pushup' : exercise);
 
-export type ProjectId = 'tractor' | 'locomotive' | 'crane' | 'ship' | 'plane' | 'rocket';
-export const PROJECT_IDS: readonly ProjectId[] = ['tractor', 'locomotive', 'crane', 'ship', 'plane', 'rocket'];
+export type ProjectId = 'tractor' | 'locomotive' | 'crane' | 'ship' | 'plane' | 'rocket' | 'fireTruck' | 'bus' | 'submarine' | 'helicopter' | 'airship' | 'station';
+export const PROJECT_IDS: readonly ProjectId[] = [
+  'tractor', 'locomotive', 'crane', 'ship', 'plane', 'rocket', 'fireTruck', 'bus', 'submarine', 'helicopter', 'airship', 'station',
+];
 
 /** Besondere Gebäude, die es nur als Dank für Aufträge gibt, in dieser Reihenfolge. */
-export type GiftId = 'playground' | 'fountain' | 'stage' | 'pool' | 'balloon' | 'statue';
-export const GIFT_IDS: readonly GiftId[] = ['playground', 'fountain', 'stage', 'pool', 'balloon', 'statue'];
+export type GiftId = 'playground' | 'fountain' | 'stage' | 'pool' | 'balloon' | 'statue' | 'carousel' | 'zoo' | 'icerink' | 'lighthouse';
+export const GIFT_IDS: readonly GiftId[] = ['playground', 'fountain', 'stage', 'pool', 'balloon', 'statue', 'carousel', 'zoo', 'icerink', 'lighthouse'];
 export type Gifts = Record<GiftId, number>;
-export const noGifts = (): Gifts => ({ playground: 0, fountain: 0, stage: 0, pool: 0, balloon: 0, statue: 0 });
+export const noGifts = (): Gifts => Object.fromEntries(GIFT_IDS.map((id) => [id, 0])) as Gifts;
 export const isGift = (id: BuildingId): id is GiftId => (GIFT_IDS as readonly BuildingId[]).includes(id);
 
 /** Auftrag eines Bewohners. */
@@ -46,9 +48,13 @@ export interface Care {
 }
 export const newCare = (): Care => ({ day: null, power: 0, wear: 0, damages: [], serial: 0, repaired: 0 });
 
-export type BuildingId = 'house' | 'park' | 'cafe' | 'farm' | 'market' | 'tower' | 'wheel' | 'stadium' | 'observatory' | GiftId;
+export type BuildingId = 'house' | 'park' | 'cafe' | 'farm' | 'market' | 'tower' | 'wheel' | 'stadium' | 'observatory'
+  | 'firehouse' | 'storage' | 'school' | 'hospital' | 'castle' | 'dome' | GiftId;
 /** Gebäude, die Bausteine kosten. */
-export const BUILDING_IDS: readonly BuildingId[] = ['house', 'park', 'cafe', 'farm', 'market', 'tower', 'wheel', 'stadium', 'observatory'];
+export const BUILDING_IDS: readonly BuildingId[] = [
+  'house', 'park', 'cafe', 'farm', 'market', 'tower', 'wheel', 'stadium', 'observatory',
+  'firehouse', 'storage', 'school', 'hospital', 'castle', 'dome',
+];
 /** Ein bebautes Grundstück. */
 export interface Lot { type: BuildingId; level: number }
 

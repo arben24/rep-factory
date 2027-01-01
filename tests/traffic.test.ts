@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lotAt, openBlocks } from '../src/game/city';
+import { PROJECT_IDS } from '../src/game/state';
 import { fleetOf, planeAt } from '../src/ui/city/fleet';
 import { Traffic } from '../src/ui/city/traffic';
 
@@ -34,9 +35,10 @@ describe('Verkehr', () => {
 
 describe('Fahrzeuge', () => {
   it('jedes fertige Projekt fährt in der Stadt', () => {
-    expect(fleetOf(0)).toEqual({ tractor: 0, locomotive: 0, crane: 0, ship: 0, plane: 0, rocket: 0 });
+    expect(fleetOf(0)).toEqual(Object.fromEntries(PROJECT_IDS.map((id) => [id, 0])));
     expect(fleetOf(2)).toMatchObject({ tractor: 1, locomotive: 1, crane: 0 });
-    expect(fleetOf(7)).toMatchObject({ tractor: 2, locomotive: 1, rocket: 1 });
+    expect(fleetOf(7)).toMatchObject({ tractor: 1, rocket: 1, fireTruck: 1, bus: 0 });
+    expect(fleetOf(13)).toMatchObject({ tractor: 2, locomotive: 1, station: 1 });
   });
   it('das Flugzeug springt im sichtbaren Bereich nicht', () => {
     for (let t = 0; t < 33.9; t += 0.03) {

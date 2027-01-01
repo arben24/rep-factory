@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config';
 import { maxDamages, passDays, swapRepair, wearPerDay } from '../src/game/care';
-import { build, cityBonus, dailyNeed, demolish, extend, isDamaged, openBlocks, powerCapacity, powered, residents } from '../src/game/city';
+import { batteryDays, build, cityBonus, citySize, dailyNeed, demolish, extend, isDamaged, openBlocks, powerCapacity, powered, residents, wearCut } from '../src/game/city';
 import { addRep, snapshot } from '../src/game/game';
 import { parseSave, serialize } from '../src/game/save';
 import { newGame } from '../src/game/state';
 import type { GameState } from '../src/game/state';
+import { WorkoutRun, rescueWorkout } from '../src/game/workout';
 
 const DAY = 24 * 3_600_000;
 const MONDAY = new Date(2027, 0, 4, 18).getTime();
@@ -139,5 +140,55 @@ describe('Spielstand mit Erhalt', () => {
     const s = town(5);
     s.care.damages = [{ lot: 99, exercise: 'squat', goal: 5, done: 0 }];
     expect(() => parseSave(serialize(s))).toThrow('Ungültiger Spielstand');
+  });
+});
+
+describe('Gebäude, die beim Erhalt helfen', () => {
+  const withBuilding = (type: 'storage' | 'firehouse', count: number): GameState => {
+    const s = town(30);
+    Object.keys(s.city).slice(0, count).forEach((lot) => { s.city[Number(lot)] = { type, level: 3 }; });
+    return s;
+  };
+  it('Stromspeicher verlängern die Batterie bis zur Obergrenze', () => {
+    expect(batteryDays(town(30))).toBe(K.batteryDays);
+    expect(batteryDays(withBuilding('storage', 1))).toBe(K.batteryDays + 3 * K.extraDaysPerLevel);
+    const s = withBuilding('storage', 9);
+    expect(batteryDays(s)).toBe(K.batteryDays + K.extraDaysMax);
+    s.care.power = powerCapacity(s);
+    passDays(s, MONDAY + 4 * DAY);
+    expect(powered(s)).toBe(true);
+  });
+  it('Feuerwachen senken den Verschleiß, aber nie auf null', () => {
+    expect(wearCut(withBuilding('firehouse', 1))).toBeCloseTo(3 * K.wearCutPerLevel);
+    expect(wearCut(withBuilding('firehouse', 20))).toBe(K.wearCutMax);
+    const s = withBuilding('firehouse', 20);
+    passDays(s, MONDAY + DAY);
+    expect(s.care.wear + s.care.serial).toBeCloseTo(wearPerDay(citySize(s)) * (1 - K.wearCutMax));
+  });
+  it('helfen nicht, solange sie selbst beschädigt sind', () => {
+    const s = withBuilding('storage', 1);
+    s.care.damages = [{ lot: Number(Object.keys(s.city).find((lot) => s.city[Number(lot)]!.type === 'storage')), exercise: 'squat', goal: 3, done: 0 }];
+    expect(batteryDays(s)).toBe(K.batteryDays);
+  });
+});
+
+describe('Stadteinsatz', () => {
+  it('gibt es nur, wenn etwas kaputt ist', () => expect(rescueWorkout(town(10))).toBeNull());
+  it('repariert alle Schäden und lädt dabei Strom', () => {
+    const s = town(10);
+    const lots = Object.keys(s.city).map(Number);
+    s.care.power = 1;
+    s.care.damages = [{ lot: lots[0]!, exercise: 'squat', goal: 6, done: 2 }, { lot: lots[1]!, exercise: 'pushup', goal: 3, done: 0 }];
+    const { plan, steps } = rescueWorkout(s)!;
+    expect(steps.map((one) => one.exercise)).toEqual(['jumpingJack', 'squat', 'kneePushup', 'plank']);
+    expect(steps[1]!.amount).toBe(4);
+    const run = new WorkoutRun(plan, steps);
+    for (const one of steps) for (let i = 0; i < one.amount; i++) {
+      addRep(s, one.exercise, MONDAY, 1, i + 1);
+      run.add(one.exercise, 1, 0);
+    }
+    expect(run.finished).toBe(true);
+    expect(s.care.damages).toEqual([]);
+    expect(s.care.power).toBeGreaterThan(1);
   });
 });

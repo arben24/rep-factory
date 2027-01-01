@@ -142,7 +142,18 @@ export function dailyNeed(s: GameState): number {
   if (buildingCount(s) < K.powerFrom) return 0;
   return Math.min(K.needMax, Math.round(K.needBase + Math.sqrt(residents(s)) * K.needPerRoot));
 }
-export const powerCapacity = (s: GameState): number => dailyNeed(s) * CONFIG.game.care.batteryDays;
+/** Stufen aller unbeschädigten Gebäude einer Art. */
+const levelsOf = (s: GameState, id: BuildingId): number =>
+  Object.entries(s.city).reduce((sum, [lot, b]) => sum + (b.type === id && !isDamaged(s, Number(lot)) ? b.level : 0), 0);
+/** So viele Tage reicht die volle Batterie. Stromspeicher verlängern das. */
+export const batteryDays = (s: GameState): number => {
+  const K = CONFIG.game.care;
+  return K.batteryDays + Math.min(K.extraDaysMax, levelsOf(s, 'storage') * K.extraDaysPerLevel);
+};
+/** Anteil des Verschleißes, den Feuerwachen verhindern. */
+export const wearCut = (s: GameState): number =>
+  Math.min(CONFIG.game.care.wearCutMax, levelsOf(s, 'firehouse') * CONFIG.game.care.wearCutPerLevel);
+export const powerCapacity = (s: GameState): number => dailyNeed(s) * batteryDays(s);
 export const powered = (s: GameState): boolean => s.care.day === null || dailyNeed(s) === 0 || s.care.power > 0;
 
 export interface PowerView {
@@ -153,6 +164,8 @@ export interface PowerView {
   days: number;
   /** Verbrauch pro Tag in Trainingspunkten, 0 solange die Stadt noch keinen Strom braucht. */
   need: number;
+  /** Volle Batterie in Trainingspunkten. */
+  capacity: number;
 }
 
 /** Nummer des Ortstyps, von der Siedlung bis zur Metropole. */
@@ -183,7 +196,7 @@ export function citySnapshot(s: GameState): CitySnapshot {
   return {
     lots: { ...s.city }, blocks: openBlocks(s.projectsDone), bricks: bricks(s), gifts: giftsLeft(s), residents: count, rank,
     nextRank: C.ranks[rank + 1] ?? null, bonus: cityBonus(s),
-    power: { on: powered(s), level, days: need === 0 || s.care.power <= 0 ? 0 : Math.ceil(s.care.power / need - 1e-9), need },
+    power: { on: powered(s), level, days: need === 0 || s.care.power <= 0 ? 0 : Math.ceil(s.care.power / need - 1e-9), need, capacity: powerCapacity(s) },
     damages: s.care.damages.map((d) => ({ ...d })), projectsDone: s.projectsDone,
   };
 }

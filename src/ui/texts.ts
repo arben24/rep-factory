@@ -64,6 +64,7 @@ export const tierText = (id: MachineId, next: NextTier): string =>
 
 const PROJECT_TEXT: Record<ProjectId, string> = {
   tractor: 'Traktor', locomotive: 'Lokomotive', crane: 'Kran', ship: 'Frachtschiff', plane: 'Flugzeug', rocket: 'Rakete',
+  fireTruck: 'Feuerwehrauto', bus: 'Stadtbus', submarine: 'U-Boot', helicopter: 'Hubschrauber', airship: 'Zeppelin', station: 'Raumstation',
 };
 export function projectName(index: number): string {
   const { id, round } = projectAt(index);
@@ -74,6 +75,8 @@ export function projectName(index: number): string {
 const PROJECT_JOB: Record<ProjectId, string> = {
   tractor: 'bestellt die Felder', locomotive: 'zieht den Zug um die Stadt', crane: 'baut am Stadtrand',
   ship: 'bringt Fracht in den Hafen', plane: 'fliegt den Flughafen an', rocket: 'startet, wenn dein Tagesziel steht',
+  fireTruck: 'fährt mit Blaulicht durch die Stadt', bus: 'fährt die Bewohner durch die Straßen', submarine: 'taucht vor der Küste auf und ab',
+  helicopter: 'kreist über den Dächern', airship: 'schwebt über die Insel', station: 'zieht hoch über der Stadt vorbei',
 };
 export const projectJob = (index: number): string => PROJECT_JOB[projectAt(index).id];
 
@@ -87,12 +90,22 @@ export const BUILDING_TEXT: Record<BuildingId, { levels: readonly string[] }> = 
   wheel: { levels: ['Riesenrad', 'Großes Riesenrad', 'Panoramarad'] },
   stadium: { levels: ['Sportplatz', 'Stadion', 'Arena'] },
   observatory: { levels: ['Sternwarte', 'Große Sternwarte', 'Raumzentrum'] },
+  firehouse: { levels: ['Feuerwache', 'Große Feuerwache', 'Hauptfeuerwache'] },
+  storage: { levels: ['Stromspeicher', 'Großspeicher', 'Speicherkraftwerk'] },
+  school: { levels: ['Dorfschule', 'Gesamtschule', 'Campus'] },
+  hospital: { levels: ['Arztpraxis', 'Krankenhaus', 'Klinikum'] },
+  castle: { levels: ['Burgturm', 'Burg', 'Schloss'] },
+  dome: { levels: ['Glaskuppel', 'Kuppelhaus', 'Kuppelstadt'] },
   playground: { levels: ['Spielplatz'] },
   fountain: { levels: ['Brunnen'] },
   stage: { levels: ['Konzertbühne'] },
   pool: { levels: ['Freibad'] },
   balloon: { levels: ['Ballonplatz'] },
   statue: { levels: ['Denkmal'] },
+  carousel: { levels: ['Karussell'] },
+  zoo: { levels: ['Zoo'] },
+  icerink: { levels: ['Eisbahn'] },
+  lighthouse: { levels: ['Leuchtturm'] },
 };
 const RANKS = ['Siedlung', 'Dorf', 'Kleinstadt', 'Stadt', 'Großstadt', 'Metropole'] as const;
 export const rankName = (rank: number): string => RANKS[rank]!;

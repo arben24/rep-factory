@@ -3,6 +3,7 @@ import { PROJECT_IDS } from '../../game/state';
 import type { ProjectId } from '../../game/state';
 import { hash } from './iso';
 import type { Iso } from './iso';
+import { submarine } from './sky';
 
 /** Etwas, das nach Tiefe sortiert gezeichnet wird. */
 export interface Item { depth: number; draw: (g: Iso, t: number) => void }
@@ -11,15 +12,16 @@ export interface Item { depth: number; draw: (g: Iso, t: number) => void }
 export const fleetOf = (projectsDone: number): Record<ProjectId, number> =>
   Object.fromEntries(PROJECT_IDS.map((id, i) => [id, Math.floor((projectsDone + PROJECT_IDS.length - 1 - i) / PROJECT_IDS.length)])) as Record<ProjectId, number>;
 
+type Area = readonly [x0: number, y0: number, x1: number, y1: number];
 /** Arbeitsplätze der Fahrzeuge rund um die Stadt. Dort wachsen keine Bäume. */
-export const AREAS: Record<ProjectId, readonly [x0: number, y0: number, x1: number, y1: number]> = {
+export const AREAS = {
   tractor: [18.6, 2, 22, 12],
   locomotive: [-2, -2, CITY_SIZE + 2, CITY_SIZE + 2],
   crane: [18.6, 13, 21.6, 17],
   ship: [3, 18.8, 12, 23.5],
   plane: [0, -5.6, 16, -2.3],
   rocket: [-5.6, 4, -2.3, 12.5],
-};
+} as const satisfies Partial<Record<ProjectId, Area>>;
 
 /** Quader in Fahrtrichtung (dx, dy), Mitte bei (x, y). */
 export function cart(g: Iso, x: number, y: number, dx: number, length: number, width: number, z0: number, z1: number, color: string, roof = color): void {
@@ -325,6 +327,7 @@ export function fleetItems(fleet: Record<ProjectId, number>, t: number): Item[] 
     ...some(trains, 3).flatMap((n) => train(n, trains, t)),
     ...some(fleet.crane, 2).flatMap((n) => crane(n, t)),
     ...some(ships, 3).map((n) => ship(n, ships, t)),
+    ...some(fleet.submarine, 2).map((n) => submarine(n, t)),
     ...(fleet.ship > 0 ? [containers()] : []),
     ...(fleet.plane > 0 ? [terminal()] : []),
     ...some(fleet.rocket, MAX_PADS).map((n) => pad(n)),

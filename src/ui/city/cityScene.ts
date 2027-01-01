@@ -1,9 +1,11 @@
 import { CITY_SIZE, blockCell, blockOf, lotAt, lotCell } from '../../game/city';
 import type { CitySnapshot } from '../../game/city';
-import type { MachineId, ProjectId } from '../../game/state';
+import type { MachineId } from '../../game/state';
 import { MATERIAL_COLOR } from '../scene/canvas';
 import type { Ctx } from '../scene/canvas';
-import { buildingHeight, drawBuilding, person, tree } from './buildings';
+import { buildingHeight, drawBuilding } from './buildings';
+import { person, tree } from './kit';
+import { drawSky } from './sky';
 import { drawDamage, drawWrench } from './damage';
 import { AREAS, MAX_PADS, cart, drawAirport, drawFields, drawPads, drawPlane, drawQuay, drawRails, drawRocket, drawSite, fleetItems, fleetOf } from './fleet';
 import type { Item } from './fleet';
@@ -76,7 +78,7 @@ export class CityScene {
         plant(corner.x + 1.3 + hash(seed) * 1.5, corner.y + 1.3 + hash(seed + 500) * 1.5, 0.6 + hash(seed + 900) * 0.4, seed);
       }
     }
-    const busy = (Object.keys(AREAS) as ProjectId[]).filter((id) => this.fleet[id] > 0).map((id) => AREAS[id]);
+    const busy = (Object.keys(AREAS) as Array<keyof typeof AREAS>).filter((id) => this.fleet[id] > 0).map((id) => AREAS[id]);
     const inside = (x: number, y: number, [x0, y0, x1, y1]: readonly [number, number, number, number]) => x > x0 - 0.3 && x < x1 + 0.3 && y > y0 - 0.3 && y < y1 + 0.3;
     for (let i = 0; i < 170; i++) {
       const [x, y] = [-6.4 + hash(i + 2000) * (CITY_SIZE + 12.8), -6.4 + hash(i + 3000) * (CITY_SIZE + 12.8)];
@@ -184,7 +186,12 @@ export class CityScene {
       return sx > -g.scale * 2 && sx < w + g.scale * 2 && sy > -g.scale && sy < h + g.scale * 5;
     };
     const items: Item[] = this.still.filter((i) => visible(i.x, i.y));
+    // Die ersten Autos auf der Straße sind Feuerwehr und Busse.
+    const trucks = Math.min(fleet.fireTruck, 2);
+    const buses = Math.min(fleet.bus, 3);
+    let cars = 0;
     for (const m of this.traffic.movers) {
+      const order = m.kind === 'car' ? cars++ : Infinity;
       if (!visible(m.x, m.y)) continue;
       const dx = m.to[0] - m.from[0];
       const color = PAINT[m.seed % PAINT.length]!;
@@ -192,8 +199,20 @@ export class CityScene {
         depth: m.x + m.y,
         draw: () => {
           if (m.kind === 'person') return person(g, m.x, m.y, color, Math.abs(Math.sin(t * 7 + m.seed)) * 0.015);
-          cart(g, m.x, m.y, dx, 0.44, 0.22, 0.04, 0.16, color);
-          cart(g, m.x, m.y, dx, 0.24, 0.19, 0.16, 0.25, '#5d7f9c', color);
+          if (order < trucks) {
+            cart(g, m.x, m.y, dx, 0.56, 0.24, 0.05, 0.27, '#e0463a', '#f4f5f7');
+            cart(g, m.x, m.y, dx, 0.5, 0.07, 0.28, 0.32, '#c9d2d9');
+            g.lamp(m.x, m.y, 0.37, 0.06, Math.sin(t * 9 + m.seed) > 0 ? '#5ab4ff' : '#2f5f8f');
+          } else if (order < trucks + buses) {
+            cart(g, m.x, m.y, dx, 0.58, 0.24, 0.05, 0.2, '#2f9f8f');
+            cart(g, m.x, m.y, dx, 0.57, 0.23, 0.2, 0.28, g.lightsOn ? '#f0cf7a' : '#bfeaf5');
+            cart(g, m.x, m.y, dx, 0.58, 0.24, 0.28, 0.36, '#2f9f8f');
+            cart(g, m.x, m.y, dx, 0.57, 0.23, 0.36, 0.43, g.lightsOn ? '#f0cf7a' : '#bfeaf5');
+            cart(g, m.x, m.y, dx, 0.58, 0.24, 0.43, 0.46, '#2f9f8f', '#f4f5f7');
+          } else {
+            cart(g, m.x, m.y, dx, 0.44, 0.22, 0.04, 0.16, color);
+            cart(g, m.x, m.y, dx, 0.24, 0.19, 0.16, 0.25, '#5d7f9c', color);
+          }
           if (g.dark) {
             const [fx, fy] = [dx * 0.25, (m.to[1] - m.from[1]) * 0.25];
             g.lamp(m.x + fx, m.y + fy, 0.1, 0.05, '#fff3b8');
@@ -209,6 +228,7 @@ export class CityScene {
     for (let n = 0; n < Math.min(fleet.rocket, MAX_PADS); n++) drawRocket(g, t, n, this.festive && !this.calm);
     const planes = Math.min(fleet.plane, 3);
     for (let n = 0; n < planes; n++) drawPlane(g, t, n, planes);
+    drawSky(g, fleet, t);
     // Beim Bauen stören die Sprechblasen nur.
     if (selected === null) {
       this.drawWrenches(g, city, t);

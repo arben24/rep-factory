@@ -35,7 +35,11 @@ const clamp = (v: number, min: number, max: number): number => Math.min(max, Mat
 const percent = (factor: number): string => `${Math.round(factor * 100)} %`;
 const effectText = (id: BuildingId, level: number): string => {
   const { residents, boost } = C.buildings[id];
-  return boost > 0 ? `${percent(boost * level)} mehr Bewohner im Block` : `${residents[level - 1]} Bewohner`;
+  const { extraDaysPerLevel, wearCutPerLevel } = CONFIG.game.care;
+  const days = extraDaysPerLevel * level;
+  const extra = id === 'storage' ? `, Stadtbatterie hält ${days.toLocaleString('de-DE')} ${days === 1 ? 'Tag' : 'Tage'} länger`
+    : id === 'firehouse' ? `, ${percent(wearCutPerLevel * level)} weniger Schäden` : '';
+  return (boost > 0 ? `${percent(boost * level)} mehr Bewohner im Block` : `${residents[level - 1]} Bewohner`) + extra;
 };
 export const bonusText = (city: CitySnapshot): string => `${(Math.round((city.bonus - 1) * 1000) / 10).toLocaleString('de-DE')} %`;
 

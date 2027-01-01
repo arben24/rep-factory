@@ -1,45 +1,14 @@
 import type { BuildingId } from '../../game/state';
 import { hash } from './iso';
 import type { Iso } from './iso';
-
-const pick = <T>(list: readonly T[], seed: number): T => list[Math.floor(hash(seed) * list.length)]!;
+import { SHIRTS, person, pick, tree } from './kit';
+import type { Draw } from './kit';
+import { carousel, castle, dome, firehouse, hospital, icerink, lighthouse, school, storage, zoo } from './landmarks';
 
 const PLASTER = ['#f2dfc0', '#f0c9a8', '#dfe6ea', '#f3e6a8', '#cfe0c8', '#f0b8a0'] as const;
 const ROOFS = ['#c8513f', '#a8443a', '#8a5a44', '#4f6b86', '#b5632f'] as const;
 const GLASS_TOWERS = ['#7fb2d6', '#8fc7c4', '#a5aede', '#d9b98c'] as const;
-const LEAVES = ['#4f9d4a', '#3f8a4c', '#6aad45', '#2f7d55'] as const;
 const GRASS = '#7fc060';
-
-export function tree(g: Iso, x: number, y: number, size: number, seed: number): void {
-  const leaf = pick(LEAVES, seed);
-  g.stroke([[x, y, 0], [x, y, size * 0.5]], size * 0.13, g.tone('#7a5230'));
-  if (hash(seed + 9) < 0.35) {
-    // Tanne
-    for (let i = 0; i < 3; i++) {
-      const z = size * (0.25 + i * 0.3);
-      const r = size * (0.34 - i * 0.08);
-      g.ctx.fillStyle = g.tone('#2f7350', 0.9 + i * 0.12);
-      g.ctx.beginPath();
-      g.ctx.moveTo(g.sx(x, y) - r * g.scale, g.sy(x, y, z));
-      g.ctx.lineTo(g.sx(x, y) + r * g.scale, g.sy(x, y, z));
-      g.ctx.lineTo(g.sx(x, y), g.sy(x, y, z + size * 0.5));
-      g.ctx.fill();
-    }
-    return;
-  }
-  g.ball(x, y, size * 0.72, size * 0.36, leaf, 0.85);
-  g.ball(x - 0.04 * size, y + 0.1 * size, size * 0.86, size * 0.25, leaf, 1.12);
-}
-
-/** Kleine Figur. bob lässt sie in die Knie gehen. */
-export function person(g: Iso, x: number, y: number, color: string, bob = 0): void {
-  g.stroke([[x, y, 0.02], [x, y, 0.15 - bob]], 0.07, g.tone(color));
-  g.ball(x, y, 0.22 - bob, 0.045, '#f0c49a');
-}
-
-const SHIRTS = ['#e0574b', '#5aa2f5', '#ffb224', '#f4f5f7', '#a78bf0'] as const;
-
-type Draw = (g: Iso, level: number, x: number, y: number, seed: number, t: number) => void;
 
 const house: Draw = (g, level, x, y, seed) => {
   const wall = pick(PLASTER, seed);
@@ -395,6 +364,7 @@ const statue: Draw = (g, _level, x, y, seed, t) => {
 
 const DRAW: Record<BuildingId, Draw> = {
   house, park, cafe, farm, market, tower, wheel, stadium, observatory, playground, fountain, stage, pool, balloon, statue,
+  firehouse, storage, school, hospital, castle, dome, carousel, zoo, icerink, lighthouse,
 };
 
 export const drawBuilding = (g: Iso, type: BuildingId, level: number, x: number, y: number, seed: number, t: number): void =>
@@ -405,5 +375,7 @@ const HEIGHT: Record<BuildingId, readonly number[]> = {
   house: [0.6, 1, 1.5], park: [0.5, 0.5, 0.5], cafe: [0.5, 0.9, 1.3], farm: [0.6, 0.7, 0.7], market: [0.7, 0.8, 1],
   tower: [1.9, 3, 4.1], wheel: [1.4, 1.9, 2.4], stadium: [0.4, 0.5, 0.6], observatory: [0.7, 0.9, 1.1],
   playground: [0.8], fountain: [0.9], stage: [0.9], pool: [0.4], balloon: [1.3], statue: [1.3],
+  firehouse: [0.8, 1.2, 1.8], storage: [0.6, 0.8, 1], school: [0.7, 1, 1.3], hospital: [0.6, 1.1, 1.7], castle: [1.8, 1.95, 2.15], dome: [0.6, 0.7, 0.8],
+  carousel: [1], zoo: [0.7], icerink: [0.5], lighthouse: [1.9],
 };
 export const buildingHeight = (type: BuildingId, level: number): number => HEIGHT[type][level - 1]!;

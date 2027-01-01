@@ -2,7 +2,8 @@ import { CONFIG } from '../config';
 import type { ExerciseId } from '../counter/types';
 import { residents } from './city';
 import { pointsOfDay } from './points';
-import type { GameState } from './state';
+import { BUILDING_IDS, GIFT_IDS } from './state';
+import type { BuildingId, GameState } from './state';
 
 export interface Achievement {
   id: string;
@@ -20,6 +21,9 @@ const total = (...ids: ExerciseId[]) => (s: GameState) =>
 const goalDays = (s: GameState) =>
   Object.values(s.days).filter((day) => pointsOfDay(day) >= CONFIG.game.dailyGoal).length;
 
+/** Wie viele dieser Gebäudearten in der Stadt stehen. */
+const kinds = (ids: readonly BuildingId[]) => (s: GameState) => ids.filter((id) => Object.values(s.city).some((lot) => lot.type === id)).length;
+
 type Row = [id: string, name: string, text: string, target: number];
 const make = (group: Achievement['group'], value: Achievement['value'], rows: Row[]): Achievement[] =>
   rows.map(([id, name, text, target]) => ({ id, name, text, group, target, value }));
@@ -30,17 +34,22 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     ['squat-set-10', 'Runder Lauf', '10 Kniebeugen am Stück', 10],
     ['squat-set-20', 'Starke Federn', '20 Kniebeugen am Stück', 20],
     ['squat-set-40', 'Dauerläufer', '40 Kniebeugen am Stück', 40],
+    ['squat-set-60', 'Unermüdlich', '60 Kniebeugen am Stück', 60],
   ]),
   ...make('legs', total('squat'), [
     ['squat-total-100', 'Hundert gebeugt', '100 Kniebeugen insgesamt', 100],
     ['squat-total-1000', 'Beine aus Stahl', '1.000 Kniebeugen insgesamt', 1000],
+    ['squat-total-5000', 'Schwere Maschine', '5.000 Kniebeugen insgesamt', 5000],
   ]),
   ...make('jump', record('jumpingJack'), [
     ['jack-set-20', 'Springfeder', '20 Hampelmänner am Stück', 20],
     ['jack-set-50', 'Dampfkessel', '50 Hampelmänner am Stück', 50],
     ['jack-set-100', 'Unter Hochdruck', '100 Hampelmänner am Stück', 100],
   ]),
-  ...make('jump', total('jumpingJack'), [['jack-total-1000', 'Tausend Sprünge', '1.000 Hampelmänner insgesamt', 1000]]),
+  ...make('jump', total('jumpingJack'), [
+    ['jack-total-1000', 'Tausend Sprünge', '1.000 Hampelmänner insgesamt', 1000],
+    ['jack-total-5000', 'Schwerelos', '5.000 Hampelmänner insgesamt', 5000],
+  ]),
   ...make('arms', record('kneePushup', 'pushup'), [
     ['push-any-1', 'Erster Druck', 'Dein erster Liegestütz, auch auf den Knien', 1],
     ['push-any-5', 'Handarbeit', '5 Liegestütze am Stück, auch auf den Knien', 5],
@@ -51,32 +60,44 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     ['push-10', 'Hochofen-Reife', '10 normale Liegestütze am Stück', 10],
     ['push-20', 'Hydraulik', '20 normale Liegestütze am Stück', 20],
   ]),
-  ...make('arms', total('kneePushup', 'pushup'), [['push-total-250', 'Druckarbeiter', '250 Liegestütze insgesamt', 250]]),
+  ...make('arms', total('kneePushup', 'pushup'), [
+    ['push-total-250', 'Druckarbeiter', '250 Liegestütze insgesamt', 250],
+    ['push-total-1000', 'Arme wie Kräne', '1.000 Liegestütze insgesamt', 1000],
+  ]),
   ...make('core', record('plank'), [
     ['plank-15', 'Stützpfeiler', '15 Sekunden Plank', 15],
     ['plank-30', 'Stahlträger', '30 Sekunden Plank', 30],
     ['plank-60', 'Brückenbau', '60 Sekunden Plank', 60],
     ['plank-120', 'Unerschütterlich', '2 Minuten Plank', 120],
   ]),
+  ...make('core', total('plank'), [
+    ['plank-total-600', 'Zehn Minuten Strom', '10 Minuten Plank insgesamt', 600],
+    ['plank-total-3600', 'Eine Stunde Spannung', '60 Minuten Plank insgesamt', 3600],
+  ]),
   ...make('habit', goalDays, [
     ['goal-1', 'Erste Schicht', 'Ein Tagesziel geschafft', 1],
     ['goal-10', 'Stammbelegschaft', '10 Tagesziele geschafft', 10],
     ['goal-50', 'Werksmeister', '50 Tagesziele geschafft', 50],
+    ['goal-100', 'Fabrikdirektion', '100 Tagesziele geschafft', 100],
   ]),
   ...make('habit', (s) => s.stars, [
     ['star-1', 'Gute Woche', 'Ein Wochenziel geschafft', 1],
     ['star-4', 'Guter Monat', '4 Wochenziele geschafft', 4],
     ['star-12', 'Gutes Quartal', '12 Wochenziele geschafft', 12],
+    ['star-26', 'Halbes Jahr', '26 Wochenziele geschafft', 26],
   ]),
   ...make('habit', (s) => s.workouts, [
     ['workout-1', 'Nach Plan', 'Ein geführtes Training geschafft', 1],
     ['workout-15', 'Eingespielt', '15 geführte Trainings geschafft', 15],
+    ['workout-50', 'Schichtleitung', '50 geführte Trainings geschafft', 50],
   ]),
   ...make('factory', (s) => s.projectsDone, [
     ['project-1', 'Es fährt!', 'Das erste Bauprojekt fertiggestellt', 1],
     ['project-3', 'Baumeister', '3 Bauprojekte fertiggestellt', 3],
     ['project-6', 'Abgehoben', 'Die Rakete fertiggestellt', 6],
-    ['project-12', 'Serienfertigung', '12 Bauprojekte fertiggestellt', 12],
+    ['project-9', 'Abgetaucht', 'Das U-Boot fertiggestellt', 9],
+    ['project-12', 'Serienfertigung', 'Die Raumstation fertiggestellt', 12],
+    ['project-18', 'Zweite Auflage', '18 Bauprojekte fertiggestellt', 18],
   ]),
   ...make('factory', (s) => s.fullSteam, [
     ['steam-20', 'Volldampf', '20 Wiederholungen mit vollem Schwung', 20],
@@ -87,11 +108,22 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     ['quest-1', 'Gute Nachbarschaft', 'Den ersten Auftrag erledigt', 1],
     ['quest-10', 'Auf dich ist Verlass', '10 Aufträge erledigt', 10],
     ['quest-50', 'Ehrenbürger', '50 Aufträge erledigt', 50],
+    ['quest-150', 'Herz der Stadt', '150 Aufträge erledigt', 150],
+  ]),
+  ...make('city', kinds(BUILDING_IDS), [
+    ['kinds-5', 'Gute Mischung', '5 verschiedene Gebäudearten in der Stadt', 5],
+    ['kinds-10', 'Alles da', '10 verschiedene Gebäudearten in der Stadt', 10],
+    ['kinds-15', 'Komplettes Stadtbild', `Alle ${BUILDING_IDS.length} Gebäudearten in der Stadt`, BUILDING_IDS.length],
+  ]),
+  ...make('city', kinds(GIFT_IDS), [
+    ['gifts-3', 'Schöne Geschenke', '3 verschiedene Geschenke aufgestellt', 3],
+    ['gifts-10', 'Geschenkesammlung', `Alle ${GIFT_IDS.length} Geschenke aufgestellt`, GIFT_IDS.length],
   ]),
   ...make('city', (s) => s.care.repaired, [
     ['repair-1', 'Schnelle Hilfe', 'Den ersten Schaden repariert', 1],
     ['repair-25', 'Stadtwerke', '25 Schäden repariert', 25],
     ['repair-100', 'Unverzichtbar', '100 Schäden repariert', 100],
+    ['repair-250', 'Bei jedem Wetter', '250 Schäden repariert', 250],
   ]),
   ...make('city', residents, [
     ['city-village', 'Dorfplatz', '50 Bewohner in deiner Stadt', 50],

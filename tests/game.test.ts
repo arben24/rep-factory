@@ -137,9 +137,9 @@ describe('Bauprojekte', () => {
     expect(s).toMatchObject({ projectsDone: 1, built: { squat: 0, plank: 0 } });
     expect(s.achievements).toContain('project-1');
   });
-  it('nach der Rakete geht es in der nächsten Runde weiter', () => {
-    expect(projectAt(6)).toEqual({ id: 'tractor', round: 1 });
-    expect(projectNeeds(6).squat).toBeGreaterThan(projectNeeds(5).squat);
+  it('nach der Raumstation geht es in der nächsten Runde weiter', () => {
+    expect(projectAt(12)).toEqual({ id: 'tractor', round: 1 });
+    for (let i = 1; i < 30; i++) expect(projectNeeds(i).squat).toBeGreaterThan(projectNeeds(i - 1).squat);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { ExerciseId } from '../counter/types';
-import type { Counts } from './state';
+import type { Counts, GameState } from './state';
 
 interface PlanStep {
   exercise: 'squat' | 'jumpingJack' | 'pushup' | 'plank';
@@ -24,7 +24,37 @@ export const WORKOUTS: readonly WorkoutPlan[] = [
     steps: [step('pushup', 0.5, 2, 12, 60)] },
   { id: 'circuit', name: 'Volllast', text: 'Ganzer Körper, wenig Pause', rounds: 3,
     steps: [step('jumpingJack', 0.5, 15, 50, 15), step('squat', 0.6, 8, 25, 20), step('pushup', 0.5, 2, 15, 20), step('plank', 0.5, 10, 60, 60)] },
+  { id: 'express', name: 'Expressschicht', text: 'Wenn es schnell gehen muss', rounds: 1,
+    steps: [step('jumpingJack', 0.6, 15, 50, 15), step('squat', 0.7, 8, 30, 20), step('pushup', 0.6, 2, 15, 20), step('plank', 0.6, 10, 60, 30)] },
+  { id: 'legs', name: 'Beinpresse', text: 'Kniebeugen in drei Größen, von leicht bis kräftig', rounds: 2,
+    steps: [step('squat', 0.4, 5, 15, 30), step('squat', 0.6, 7, 25, 40), step('squat', 0.8, 9, 35, 75)] },
+  { id: 'core', name: 'Stromschicht', text: 'Starker Rumpf, und die Stadtbatterie füllt sich', rounds: 4,
+    steps: [step('plank', 0.6, 10, 75, 30), step('jumpingJack', 0.3, 8, 25, 40)] },
+  { id: 'cardio', name: 'Hochofen', text: 'Bringt den Kreislauf in Schwung, ohne Boden', rounds: 4,
+    steps: [step('jumpingJack', 0.5, 12, 50, 20), step('squat', 0.4, 5, 20, 40)] },
 ];
+
+const RESCUE: WorkoutPlan = { id: 'rescue', name: 'Stadteinsatz', text: 'Aufwärmen, alle Schäden reparieren und Strom laden', rounds: 1, steps: [] };
+/** Training, das genau das erledigt, was die Stadt gerade braucht. null, wenn nichts kaputt ist. */
+export function rescueWorkout(s: GameState): { plan: WorkoutPlan; steps: WorkoutStep[] } | null {
+  const { damages } = s.care;
+  if (damages.length === 0) return null;
+  const warmup = step('jumpingJack', 0.5, 10, 30, 20);
+  const charge = step('plank', 0.6, 10, 60, 0);
+  const extra = (one: PlanStep) => planSteps({ ...RESCUE, steps: [one] }, s.records, s.kneePushups)[0]!;
+  const repairs = damages.map((d): WorkoutStep => ({
+    exercise: d.exercise === 'pushup' && s.kneePushups ? 'kneePushup' : d.exercise, amount: d.goal - d.done, restMs: 40_000, round: 1,
+  }));
+  return {
+    plan: RESCUE,
+    steps: [
+      // Hampelmänner und Plank nur, wenn sie nicht ohnehin zu einer Reparatur gehören.
+      ...(damages.some((d) => d.exercise === 'jumpingJack') ? [] : [extra(warmup)]),
+      ...repairs,
+      ...(damages.some((d) => d.exercise === 'plank') ? [] : [extra(charge)]),
+    ],
+  };
+}
 
 export interface WorkoutStep { exercise: ExerciseId; amount: number; restMs: number; round: number }
 

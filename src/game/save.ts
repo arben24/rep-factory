@@ -1,7 +1,8 @@
 import { CONFIG } from '../config';
 import { EXERCISE_IDS } from '../counter/types';
 import { ACHIEVEMENTS } from './achievements';
-import { newGame, noCounts, noMaterials } from './state';
+import { LOT_COUNT } from './city';
+import { BUILDING_IDS, newGame, noCounts, noMaterials } from './state';
 import type { GameState } from './state';
 
 const KEY = 'repfactory-save';
@@ -76,6 +77,16 @@ export function parseSave(text: string): GameState {
   state.fullSteam = raw.fullSteam;
   state.levels = read(noMaterials(), raw.levels, isCount, 'Maschinen');
   state.built = read(noMaterials(), raw.built, isAmount, 'Bauprojekt');
+  // Ältere Stände der Version 3 kennen noch keine Stadt.
+  const city = raw.city ?? {};
+  if (!isObject(city)) return fail('Stadt');
+  for (const [key, lot] of Object.entries(city)) {
+    const index = Number(key);
+    if (!isCount(index) || index >= LOT_COUNT || !isObject(lot)) return fail('Grundstück');
+    const type = BUILDING_IDS.find((id) => id === lot.type);
+    if (!type || !isCount(lot.level) || lot.level < 1 || lot.level > CONFIG.game.city.maxLevel) return fail('Gebäude');
+    state.city[index] = { type, level: lot.level };
+  }
   return state;
 }
 

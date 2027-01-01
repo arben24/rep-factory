@@ -1,9 +1,11 @@
 import { CONFIG } from '../config';
-import { EXERCISE_IDS } from '../counter/types';
 import type { ExerciseId } from '../counter/types';
 import { collectAchievements } from './achievements';
 import type { Achievement } from './achievements';
 import { dayKey, weekDays } from './calendar';
+import { bricksEarned, cityBonus, citySnapshot } from './city';
+import type { CitySnapshot } from './city';
+import { pointsOfDay } from './points';
 import { MACHINE_IDS, PROJECT_IDS, machineOf, noCounts, noMaterials } from './state';
 import type { Counts, GameState, MachineId, Materials, ProjectId } from './state';
 
@@ -11,8 +13,7 @@ const G = CONFIG.game;
 
 // --- Regelmäßigkeit
 
-export const pointsOn = (s: GameState, day: string): number =>
-  EXERCISE_IDS.reduce((sum, id) => sum + (s.days[day]?.[id] ?? 0) * G.exercises[id].points, 0);
+export const pointsOn = (s: GameState, day: string): number => pointsOfDay(s.days[day]);
 
 /** Der Tag nach einem erreichten Tagesziel ist Ruhetag. */
 export const isRestDay = (s: GameState, now: number): boolean => s.lastGoalDay === dayKey(now, -1);
@@ -56,9 +57,9 @@ export function buyUpgrade(s: GameState, id: MachineId): boolean {
   return true;
 }
 
-/** Dauerhafter Faktor aus Sternen und Erfolgen. */
+/** Dauerhafter Faktor aus Sternen, Erfolgen und Stadt. */
 export const permanentBonus = (s: GameState): number =>
-  (1 + s.stars * G.starBonus) * (1 + s.achievements.length * G.achievementBonus);
+  (1 + s.stars * G.starBonus) * (1 + s.achievements.length * G.achievementBonus) * cityBonus(s);
 
 /** Faktor einer Maschine ohne Tagesbonus und Schwung. */
 export const machinePower = (s: GameState, id: MachineId): number =>
@@ -100,6 +101,8 @@ export interface RepResult {
   rebuilt: MachineId | null;
   /** Nummer des eben fertig gewordenen Projekts. */
   projectDone: number | null;
+  /** Neu verdiente Bausteine für die Stadt. */
+  bricks: number;
   achievements: Achievement[];
 }
 
@@ -108,6 +111,7 @@ export function addRep(s: GameState, exercise: ExerciseId, now: number, amount =
   const machine = machineOf(exercise);
   const today = dayKey(now);
   const before = pointsOn(s, today);
+  const bricksBefore = bricksEarned(s);
   const one = repYield(s, exercise, now, tempo);
   const parts = one.parts * amount;
   const energy = one.energy * amount;
@@ -137,7 +141,10 @@ export function addRep(s: GameState, exercise: ExerciseId, now: number, amount =
     s.stars += 1;
     s.lastStarWeek = week;
   }
-  return { parts, energy, goalReached, starEarned, record, rebuilt, projectDone, achievements: collectAchievements(s) };
+  return {
+    parts, energy, goalReached, starEarned, record, rebuilt, projectDone,
+    bricks: bricksEarned(s) - bricksBefore, achievements: collectAchievements(s),
+  };
 }
 
 /** Belohnung für ein vollständig geschafftes geführtes Training. */
@@ -163,6 +170,7 @@ export interface GameSnapshot {
   today: Counts;
   records: Counts;
   project: { index: number; needs: Materials; built: Materials };
+  city: CitySnapshot;
   machines: Array<{
     id: MachineId;
     level: number;
@@ -189,6 +197,7 @@ export function snapshot(s: GameState, now: number): GameSnapshot {
     today: { ...noCounts(), ...s.days[today] },
     records: { ...s.records },
     project: { index: s.projectsDone, needs: projectNeeds(s.projectsDone), built: { ...s.built } },
+    city: citySnapshot(s),
     machines: MACHINE_IDS.map((id) => {
       const exercise = id === 'pushup' && s.kneePushups ? 'kneePushup' : id;
       const cost = upgradeCost(s, id);

@@ -8,6 +8,11 @@ export const machineOf = (exercise: ExerciseId): MachineId => (exercise === 'kne
 export type ProjectId = 'tractor' | 'locomotive' | 'crane' | 'ship' | 'plane' | 'rocket';
 export const PROJECT_IDS: readonly ProjectId[] = ['tractor', 'locomotive', 'crane', 'ship', 'plane', 'rocket'];
 
+export type BuildingId = 'house' | 'park' | 'cafe' | 'farm' | 'market' | 'tower' | 'wheel' | 'stadium' | 'observatory';
+export const BUILDING_IDS: readonly BuildingId[] = ['house', 'park', 'cafe', 'farm', 'market', 'tower', 'wheel', 'stadium', 'observatory'];
+/** Ein bebautes Grundstück. */
+export interface Lot { type: BuildingId; level: number }
+
 export type Counts = Record<ExerciseId, number>;
 export type Materials = Record<MachineId, number>;
 export const noCounts = (): Counts => ({ squat: 0, jumpingJack: 0, kneePushup: 0, pushup: 0, plank: 0 });
@@ -38,6 +43,8 @@ export interface GameState {
   stars: number;
   /** Montag der Woche, für die es zuletzt einen Stern gab. */
   lastStarWeek: string | null;
+  /** Bebaute Grundstücke nach Nummer. Die verbauten Bausteine ergeben sich daraus. */
+  city: Record<number, Lot>;
 }
 
 export const newGame = (): GameState => ({
@@ -55,4 +62,5 @@ export const newGame = (): GameState => ({
   lastGoalDay: null,
   stars: 0,
   lastStarWeek: null,
+  city: {},
 });

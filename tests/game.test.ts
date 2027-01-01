@@ -4,6 +4,7 @@ import { TempoMeter } from '../src/counter/tempo';
 import type { ExerciseId } from '../src/counter/types';
 import { ACHIEVEMENTS } from '../src/game/achievements';
 import { dayKey, endOfDay, weekDays } from '../src/game/calendar';
+import { bricks, build, extend, openBlocks, residents } from '../src/game/city';
 import {
   addRep, buyUpgrade, finishWorkout, goalsThisWeek, isRestDay, nextTier, permanentBonus, projectAt, projectNeeds,
   repYield, snapshot, tierOf, trainingBonus, upgradeCost,
@@ -265,6 +266,8 @@ describe('Spieltempo über 16 Wochen', () => {
     const s = newGame();
     const finished: number[] = [];
     const bought: number[] = [];
+    const town: number[] = [];
+    const left: number[] = [];
     for (let n = 0; n < 48; n++) {
       const t = MONDAY + (Math.floor(n / 3) * 7 + (n % 3) * 2) * DAY;
       const week = strengthGrows ? Math.floor(n / 3) + 1 : 1;
@@ -285,16 +288,25 @@ describe('Spieltempo über 16 Wochen', () => {
         count += 1;
       }
       bought.push(count);
+      // Bausteine verbauen: je Block drei Häuser und ein Park, dann ausbauen.
+      const lots = openBlocks(s.projectsDone).flatMap((b) => [0, 1, 2, 3].map((i) => b * 4 + i));
+      for (const lot of lots) build(s, lot, lot % 4 === 3 ? 'park' : 'house');
+      for (let pass = 0; pass < 2; pass++) for (const lot of lots) extend(s, lot);
+      town.push(residents(s));
+      left.push(bricks(s));
     }
-    if (process.env.PACING) console.log('PACING', strengthGrows, 'fertig in Einheit', finished.join(','), '| Ausbau', bought.join(','), '|', JSON.stringify(s.levels), JSON.stringify(s.built));
-    return { finished, bought };
+    if (process.env.PACING) console.log('PACING', strengthGrows, 'fertig in Einheit', finished.join(','), '| Ausbau', bought.join(','), '|', JSON.stringify(s.levels), JSON.stringify(s.built), '| Bewohner', town.join(','), '| Bausteine übrig', left.join(','));
+    return { finished, bought, town };
   };
   it.each([true, false])('Projekte werden stetig fertig (Kraft wächst: %s)', (grows) => {
-    const { finished, bought } = simulate(grows);
+    const { finished, bought, town } = simulate(grows);
     expect(finished[0]).toBeLessThanOrEqual(2);
     const gaps = finished.slice(1).map((n, i) => n - finished[i]!);
     expect(Math.max(...gaps)).toBeLessThanOrEqual(9);
     expect(finished.length).toBeGreaterThanOrEqual(6);
     expect(Math.min(...bought)).toBeGreaterThanOrEqual(1);
+    // Auch die Stadt wächst stetig und ist nach 16 Wochen noch lange nicht fertig.
+    expect(town[5]).toBeGreaterThanOrEqual(CONFIG.game.city.ranks[1]);
+    expect(Math.max(...town)).toBeLessThan(CONFIG.game.city.ranks[4]);
   });
 });

@@ -11,6 +11,7 @@ const ICONS: Record<Achievement['group'], string> = {
   core: '<path d="M4 18h20M6 12h16M8 12v6M20 12l2 6"/>',
   habit: '<path d="M6 7h16v15H6zM6 12h16M10 4v5M18 4v5"/>',
   factory: '<path d="M5 23V13l6-4v4l6-4v4l6-4v14z"/>',
+  city: '<path d="M4 24h20M6 24V12h6v12M12 24V5h8v19M15 9h2M15 13h2M15 17h2"/>',
 };
 
 export function renderTrophies(root: HTMLElement, summary: HTMLElement, s: GameState): void {

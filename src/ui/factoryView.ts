@@ -9,7 +9,7 @@ import { atRest, drawMachine } from './scene/machines';
 import type { Motion } from './scene/machines';
 import { complete, drawProject } from './scene/projects';
 import { drawWorker, idleFigure } from './scene/worker';
-import { MATERIAL_TEXT, exerciseName, machineName, projectName, tierText } from './texts';
+import { MATERIAL_TEXT, exerciseName, machineName, projectJob, projectName, projectReward, tierText } from './texts';
 
 type Machine = GameSnapshot['machines'][number];
 
@@ -37,7 +37,7 @@ const PROJECT = `
   <canvas id="project-canvas" aria-hidden="true"></canvas>
   <div class="project-info"><h2 data-v="project"></h2><ul class="needs">${MACHINE_IDS.map(
     (id) => `<li data-need="${id}"><span class="what"></span><span class="bar"><i></i></span><span class="amount"></span></li>`,
-  ).join('')}</ul></div>`;
+  ).join('')}</ul><p class="reward" data-v="reward"></p></div>`;
 const CARD = `
   <canvas aria-hidden="true"></canvas>
   <div class="info">
@@ -92,6 +92,8 @@ export class FactoryView {
     (bar.firstElementChild as HTMLElement).style.width = `${Math.min(100, (s.points / s.dailyGoal) * 100)}%`;
 
     text('project', `Im Bau: ${projectName(s.project.index)}`);
+    const reward = projectReward(s.project.index);
+    text('reward', `Danach für deine Stadt: ${projectName(s.project.index)}${reward && `, ${reward}`}`);
     for (const id of MACHINE_IDS) {
       const row = this.needs.get(id)!;
       const { built, needs } = s.project;
@@ -206,9 +208,11 @@ export class FactoryView {
         const index = count - 1 - i;
         const item = document.createElement('li');
         const canvas = document.createElement('canvas');
-        const label = document.createElement('span');
+        const label = document.createElement('b');
+        const job = document.createElement('span');
         label.textContent = projectName(index);
-        item.append(canvas, label);
+        job.textContent = projectJob(index);
+        item.append(canvas, label, job);
         requestAnimationFrame(() => {
           const view = prepare(canvas);
           if (view) drawProject(view.ctx, projectAt(index).id, view.w * 0.04, view.h - 2, view.w * 0.92, complete);

@@ -20,12 +20,19 @@
       <header id="status" aria-label="Spielstand"></header>
       <p id="message" role="status"></p>
       <section id="project" aria-label="Bauprojekt"></section>
+      <section id="town" aria-label="Deine Stadt">
+        <canvas id="town-canvas" aria-hidden="true"></canvas>
+        <div class="town-info">
+          <div><h2 id="town-title"></h2><p id="town-text"></p></div>
+          <button id="city-button">Zur Stadt</button>
+        </div>
+      </section>
       <section class="block">
         <h2>Deine Maschinen</h2>
         <div id="machines"></div>
       </section>
       <section class="block" hidden>
-        <h2>Fertig gebaut</h2>
+        <h2>Deine Fahrzeuge in der Stadt</h2>
         <ul id="gallery"></ul>
       </section>
       <section id="help">
@@ -49,6 +56,8 @@
             <li>Plank treibt den Generator: Strom</li>
           </ul>
           <p>Die Teile wandern direkt ins Bauprojekt. Mit der Energie baust du deine Maschinen aus. Längere Serien am Stück bauen sie um.</p>
+          <p>Jedes fertige Fahrzeug fährt danach in deiner Stadt, erschließt neues Land und bringt ein neues Gebäude mit.</p>
+          <p>Trainingspunkte werden zu Bausteinen: 10 Kniebeugen ergeben einen. Damit baust du die Stadt. Ihre Bewohner machen jede Wiederholung dauerhaft wertvoller. Abreißen gibt alle Bausteine zurück.</p>
           <p>Gleichmäßiger Rhythmus bringt das Schwungrad auf Touren und bis zu doppelt so viele Teile. Ideal sind etwa 3 Sekunden pro Kniebeuge oder Liegestütz und gut 1 Sekunde pro Hampelmann. Noch schneller bringt nichts extra, also lieber sauber.</p>
           <p>Bei 100 Punkten ist das Tagesziel erreicht, danach sinkt der Bonus. Eine Kniebeuge zählt 2 Punkte, ein Hampelmann 1, ein Liegestütz 3 bis 4, zwei Sekunden Plank 1.</p>
           <p>Der Tag danach ist Ruhetag mit halbem Bonus. Drei Tagesziele in einer Woche bringen einen Stern mit dauerhaft 5 % mehr aus jeder Wiederholung. Verpasste Tage kosten nichts.</p>
@@ -69,6 +78,16 @@
         <button id="trophy-button">Erfolge <b id="trophy-count"></b></button>
         <button id="train-button" class="primary">Training starten</button>
       </nav>
+    </main>
+
+    <main id="city" hidden>
+      <canvas id="city-canvas" role="img" aria-label="Deine Stadt von oben"></canvas>
+      <header id="city-top">
+        <button id="city-back">Zurück</button>
+        <div><strong id="city-rank"></strong><span id="city-residents"></span></div>
+        <b id="city-bricks"></b>
+      </header>
+      <section id="city-panel" aria-live="polite"></section>
     </main>
 
     <main id="training" hidden>
@@ -141,7 +160,8 @@
     <dialog id="summary-dialog">
       <h2>Gut gemacht!</h2>
       <ul id="summary"></ul>
-      <button type="button" class="close primary">Zur Fabrik</button>
+      <button type="button" id="summary-city" class="primary">Bausteine verbauen</button>
+      <button type="button" class="close">Zur Fabrik</button>
     </dialog>
 
     <dialog id="save-dialog">

@@ -23,7 +23,7 @@ import { MATERIAL_TEXT } from './ui/texts';
 import { WorkerPose } from './ui/scene/worker';
 import { drawSkeleton } from './ui/skeleton';
 import { Sounds } from './ui/sounds';
-import { CALIBRATION_TEXT, PHASE_TEXT, PROBLEM_TEXT, REJECT_TEXT, amountText, countText, exerciseName, machineName, projectName } from './ui/texts';
+import { CALIBRATION_TEXT, PHASE_TEXT, PROBLEM_TEXT, REJECT_TEXT, amountText, brickText, countText, exerciseName, machineName, projectName } from './ui/texts';
 import { voice } from './ui/voice';
 import { keepScreenAwake } from './ui/wakeLock';
 
@@ -162,6 +162,7 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
   const parts = result.parts * (isPlank ? 5 / event.amount : 1);
   const { name } = MATERIAL_TEXT[machineOf(event.exercise)];
   if (!isPlank || event.set % 5 === 0) hall.rep(event.exercise, `+${formatNumber(parts)} ${name}`, milestone);
+  if (result.bricks > 0) hall.note(`+${brickText(result.bricks)}`);
   countView.classList.remove('bump');
   void countView.offsetWidth; // startet die Animation neu
   countView.classList.add('bump');
@@ -193,7 +194,7 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
     loud = 'unlock';
     const name = projectName(result.projectDone);
     hall.projectDone(result.projectDone);
-    banners.unshift({ title: `${name} fertig!`, text: `Als Nächstes: ${projectName(result.projectDone + 1)}` });
+    banners.unshift({ title: `${name} fertig!`, text: `Ab in deine Stadt! Als Nächstes: ${projectName(result.projectDone + 1)}` });
     voice.say(`${name} fertig!`);
   }
   if (loud) {

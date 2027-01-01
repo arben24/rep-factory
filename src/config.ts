@@ -184,6 +184,36 @@ export const CONFIG = {
       rocket: { squat: 1500, jumpingJack: 1200, pushup: 600, plank: 1700 },
     },
     projectRoundFactor: 90,
+    /** Die Stadt wächst nur mit echtem Training: Trainingspunkte werden zu Bausteinen. */
+    city: {
+      /** 20 Punkte sind 10 Kniebeugen. Ein Tagesziel bringt also 5 Bausteine. */
+      pointsPerBrick: 20,
+      /** So viel zählen Punkte über dem Tagesziel noch. */
+      overGoalShare: 0.25,
+      /** Blöcke zu Beginn und je fertigem Fahrzeug. Insgesamt gibt es 25. */
+      startBlocks: 4,
+      blocksPerProject: 2,
+      maxLevel: 3,
+      /** Mehr Ertrag je Wurzel der Bewohnerzahl: 100 Bewohner bringen 10 %, 10.000 bringen 100 %. */
+      bonusPerRoot: 0.01,
+      /** Ab so vielen Bewohnern: Siedlung, Dorf, Kleinstadt, Stadt, Großstadt, Metropole. */
+      ranks: [0, 50, 300, 1500, 6000, 20_000],
+      /**
+       * residents: Bewohner je Stufe. boost: Zuschlag je Stufe für alle Wohnhäuser im selben Block.
+       * projects: so viele Fahrzeuge müssen fertig sein.
+       */
+      buildings: {
+        house: { residents: [10, 25, 50], boost: 0, projects: 0 },
+        park: { residents: [], boost: 0.4, projects: 0 },
+        cafe: { residents: [], boost: 0.4, projects: 0 },
+        farm: { residents: [], boost: 0.45, projects: 1 },
+        market: { residents: [], boost: 0.5, projects: 2 },
+        tower: { residents: [30, 70, 140], boost: 0, projects: 3 },
+        wheel: { residents: [], boost: 0.6, projects: 4 },
+        stadium: { residents: [], boost: 0.7, projects: 5 },
+        observatory: { residents: [], boost: 0.8, projects: 6 },
+      },
+    },
     autosaveMs: 5000,
   },
 

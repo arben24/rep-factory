@@ -1,6 +1,7 @@
 import { CONFIG } from '../config';
-import { EXERCISE_IDS } from '../counter/types';
 import type { ExerciseId } from '../counter/types';
+import { residents } from './city';
+import { pointsOfDay } from './points';
 import type { GameState } from './state';
 
 export interface Achievement {
@@ -8,7 +9,7 @@ export interface Achievement {
   name: string;
   text: string;
   /** Symbol auf der Medaille. */
-  group: 'legs' | 'jump' | 'arms' | 'core' | 'habit' | 'factory';
+  group: 'legs' | 'jump' | 'arms' | 'core' | 'habit' | 'factory' | 'city';
   target: number;
   value: (s: GameState) => number;
 }
@@ -17,9 +18,7 @@ const record = (...ids: ExerciseId[]) => (s: GameState) => Math.max(...ids.map((
 const total = (...ids: ExerciseId[]) => (s: GameState) =>
   Object.values(s.days).reduce((sum, day) => sum + ids.reduce((n, id) => n + day[id], 0), 0);
 const goalDays = (s: GameState) =>
-  Object.values(s.days).filter(
-    (day) => EXERCISE_IDS.reduce((sum, id) => sum + day[id] * CONFIG.game.exercises[id].points, 0) >= CONFIG.game.dailyGoal,
-  ).length;
+  Object.values(s.days).filter((day) => pointsOfDay(day) >= CONFIG.game.dailyGoal).length;
 
 type Row = [id: string, name: string, text: string, target: number];
 const make = (group: Achievement['group'], value: Achievement['value'], rows: Row[]): Achievement[] =>
@@ -82,6 +81,14 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   ...make('factory', (s) => s.fullSteam, [
     ['steam-20', 'Volldampf', '20 Wiederholungen mit vollem Schwung', 20],
     ['steam-500', 'Uhrwerk', '500 Wiederholungen mit vollem Schwung', 500],
+  ]),
+  ...make('city', (s) => Object.keys(s.city).length, [['city-first', 'Grundstein', 'Das erste Gebäude deiner Stadt', 1]]),
+  ...make('city', residents, [
+    ['city-village', 'Dorfplatz', '50 Bewohner in deiner Stadt', 50],
+    ['city-small', 'Stadtrecht', '300 Bewohner in deiner Stadt', 300],
+    ['city-town', 'Bürgermeister', '1.500 Bewohner in deiner Stadt', 1500],
+    ['city-big', 'Großstadtlichter', '6.000 Bewohner in deiner Stadt', 6000],
+    ['city-metropolis', 'Metropole', '20.000 Bewohner in deiner Stadt', 20_000],
   ]),
 ];
 

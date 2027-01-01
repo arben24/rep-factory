@@ -1,5 +1,6 @@
 import './style.css';
 import { CONFIG } from './config';
+import { build, demolish, extend } from './game/city';
 import { addRep, buyUpgrade, finishWorkout, snapshot, tierOf } from './game/game';
 import { collectAchievements } from './game/achievements';
 import type { Achievement } from './game/achievements';
@@ -12,9 +13,12 @@ import type { WorkoutPlan } from './game/workout';
 import { sounds, startTraining, stopTraining } from './training';
 import type { TrainingHost } from './training';
 import { downloadJson } from './ui/download';
+import { CityScene } from './ui/city/cityScene';
+import { CityView, bonusText, hourNow } from './ui/city/cityView';
 import { FactoryView } from './ui/factoryView';
 import { formatNumber } from './ui/format';
-import { MATERIAL_TEXT, amountText, countText, machineName, projectName } from './ui/texts';
+import { prepare } from './ui/scene/canvas';
+import { MATERIAL_TEXT, amountText, brickText, countText, machineName, projectName, rankName } from './ui/texts';
 import { renderTrophies } from './ui/trophies';
 import { voice } from './ui/voice';
 
@@ -28,12 +32,13 @@ const summaryDialog = el<HTMLDialogElement>('summary-dialog');
 const loaded = loadGame(localStorage);
 let state: GameState = loaded.state;
 let training = false;
+let inCity = false;
 /** Was die laufende Einheit gebracht hat, für die Zusammenfassung. */
 let session = newSession();
 
 function newSession() {
   return {
-    energy: 0, bonus: 0, parts: noMaterials(), projects: [] as number[], rebuilt: [] as MachineId[],
+    energy: 0, bonus: 0, bricks: 0, parts: noMaterials(), projects: [] as number[], rebuilt: [] as MachineId[],
     achievements: [] as Achievement[], records: new Map<string, string>(),
   };
 }
@@ -48,11 +53,59 @@ const view = new FactoryView(el('status'), el('project'), el('machines'), el('ga
   return bought;
 });
 
+// --- Stadt
+
+const cityScene = new CityScene();
+/** Führt eine Änderung an der Stadt aus und meldet neue Erfolge. */
+function changeCity(change: () => boolean): boolean {
+  if (!change()) return false;
+  sounds.start().then(() => sounds.buy(), () => {});
+  const fresh = collectAchievements(state);
+  save();
+  render();
+  if (fresh.length > 0) announce(fresh);
+  return true;
+}
+const cityView = new CityView(el('city'), cityScene, {
+  build: (lot, id) => changeCity(() => build(state, lot, id)),
+  extend: (lot) => changeCity(() => extend(state, lot)),
+  demolish: (lot) => changeCity(() => demolish(state, lot)),
+});
+
+function showCity(on: boolean): void {
+  inCity = on;
+  el('game').hidden = on;
+  el('city').hidden = !on;
+  if (on) {
+    cityView.open();
+    say('');
+  }
+  render();
+}
+function openCity(): void {
+  showCity(true);
+  history.pushState('city', '');
+}
+
+const townCanvas = el<HTMLCanvasElement>('town-canvas');
+let lastTown = 0;
+/** Lebendige Vorschau der Stadt auf der Startseite, nur solange sie zu sehen ist. */
+function drawTown(now: number): void {
+  if (now - lastTown < 30) return;
+  const dt = Math.min(0.1, (now - lastTown) / 1000);
+  lastTown = now;
+  const box = townCanvas.getBoundingClientRect();
+  if (box.bottom < 0 || box.top > innerHeight) return;
+  const view = prepare(townCanvas);
+  if (view) cityScene.draw(view.ctx, view.w, view.h, dt, cityScene.fit(view.w, view.h), hourNow());
+}
+
 const host: TrainingHost = {
   snapshot: () => snapshot(state, Date.now()),
   rep(exercise, amount, set, tempo) {
     const result = addRep(state, exercise, Date.now(), amount, set, tempo);
     session.energy += result.energy;
+    session.bricks += result.bricks;
     session.parts[machineOf(exercise)] += result.parts;
     if (result.rebuilt) session.rebuilt.push(result.rebuilt);
     if (result.projectDone !== null) session.projects.push(result.projectDone);
@@ -89,7 +142,16 @@ function announce(achievements: Achievement[]): void {
 }
 
 function render(): void {
-  view.render(snapshot(state, Date.now()));
+  const s = snapshot(state, Date.now());
+  view.render(s);
+  cityScene.update(s.city, s.points >= s.dailyGoal);
+  if (inCity) cityView.render(s);
+  el('town-title').textContent = `Deine Stadt: ${rankName(s.city.rank)}`;
+  el('town-text').textContent = [
+    s.city.residents > 0 ? `${formatNumber(s.city.residents)} Bewohner, ${bonusText(s.city)} mehr pro Wiederholung` : 'Hier wohnt noch niemand',
+    s.city.bricks > 0 ? `${brickText(s.city.bricks)} zum Bauen` : '',
+  ].filter(Boolean).join('. ');
+  el('city-button').classList.toggle('primary', s.city.bricks > 0);
   el('trophy-count').textContent = String(state.achievements.length);
 }
 
@@ -152,8 +214,9 @@ function showSummary(counts: string): void {
   const rows: Array<[string, string]> = [[counts, `+${formatNumber(session.energy)} Energie`]];
   const parts = MACHINE_IDS.filter((id) => session.parts[id] > 0).map((id) => `${formatNumber(session.parts[id])} ${MATERIAL_TEXT[id].name}`);
   rows.push(['Hergestellt', parts.join(', ')]);
+  if (session.bricks > 0) rows.push(['Für deine Stadt', brickText(session.bricks)]);
   if (session.bonus > 0) rows.push(['Training vollständig geschafft', `+${formatNumber(session.bonus)} Energie`]);
-  for (const index of session.projects) rows.push([projectName(index), 'Fertig gebaut']);
+  for (const index of session.projects) rows.push([projectName(index), 'Ab in die Stadt']);
   for (const id of new Set(session.rebuilt)) rows.push([machineName(id, tierOf(state, id)), 'Umgebaut']);
   for (const record of session.records.values()) rows.push([record, 'Neuer Rekord']);
   for (const a of session.achievements) rows.push([a.name, 'Erfolg']);
@@ -168,6 +231,7 @@ function showSummary(counts: string): void {
       return item;
     }),
   );
+  el('summary-city').hidden = session.bricks === 0;
   summaryDialog.showModal();
 }
 
@@ -185,7 +249,17 @@ for (const [id, knees] of [['variant-knees', true], ['variant-full', false]] as 
 }
 // Auch die Zurück-Taste des Handys beendet das Training.
 el('finish-button').addEventListener('click', () => history.back());
-window.addEventListener('popstate', endTraining);
+window.addEventListener('popstate', () => {
+  endTraining();
+  if (inCity) showCity(false);
+});
+el('city-button').addEventListener('click', openCity);
+townCanvas.addEventListener('click', openCity);
+el('city-back').addEventListener('click', () => history.back());
+el('summary-city').addEventListener('click', () => {
+  summaryDialog.close();
+  openCity();
+});
 el('diagnose-button').addEventListener('click', () => {
   el('diagnose').hidden = !el('diagnose').hidden;
 });
@@ -257,7 +331,12 @@ setInterval(() => {
 }, CONFIG.game.autosaveMs);
 const loop = (now: number) => {
   requestAnimationFrame(loop);
-  if (!training) view.draw(now);
+  if (training) return;
+  if (inCity) cityView.draw(now);
+  else {
+    view.draw(now);
+    drawTown(now);
+  }
 };
 requestAnimationFrame(loop);
 

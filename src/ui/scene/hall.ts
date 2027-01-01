@@ -91,6 +91,11 @@ export class Hall {
     if (id !== 'plank') this.burst(strong ? 26 : 12, from[0], from[1], [MATERIAL_COLOR[id], '#fff2c9'], 240, 0.6);
   }
 
+  /** Kurzer Hinweis nach den Teilen, zum Beispiel ein neuer Baustein. */
+  note(text: string): void {
+    this.floats.push({ text, age: -0.75, big: true });
+  }
+
   projectDone(index: number): void {
     this.done = { index, age: 0 };
     this.confetti();
@@ -340,6 +345,7 @@ export class Hall {
     }
     this.floats = this.floats.filter((f) => (f.age += dt) < 1.1);
     for (const f of this.floats) {
+      if (f.age < 0) continue;
       const k = f.age / 1.1;
       ctx.globalAlpha = 1 - k * k;
       this.label(ctx, f.text, w * 0.36, shelf - machine * (0.62 + 0.45 * k), Math.min(w * 0.085, h * 0.055) * (f.big ? 1.2 : 1), f.big ? COLOR.amber : '#f4f5f7');

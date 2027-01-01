@@ -1,9 +1,11 @@
 import type { CalibrationIssue } from '../counter/calibration';
 import { EXERCISE_IDS } from '../counter/types';
 import type { CounterStatus, ExerciseId, RejectReason, TrackingProblem } from '../counter/types';
+import { CONFIG } from '../config';
+import { openBlocks } from '../game/city';
 import { projectAt } from '../game/game';
 import type { NextTier } from '../game/game';
-import type { MachineId, ProjectId } from '../game/state';
+import type { BuildingId, MachineId, ProjectId } from '../game/state';
 
 export const CALIBRATION_TEXT: Record<CalibrationIssue, string> = {
   'no-person': 'Stell dich ins Bild',
@@ -66,4 +68,33 @@ const PROJECT_TEXT: Record<ProjectId, string> = {
 export function projectName(index: number): string {
   const { id, round } = projectAt(index);
   return PROJECT_TEXT[id] + (round > 0 ? ` ${round + 1}` : '');
+}
+
+/** Was jedes fertige Fahrzeug in der Stadt tut. */
+const PROJECT_JOB: Record<ProjectId, string> = {
+  tractor: 'bestellt die Felder', locomotive: 'zieht den Zug um die Stadt', crane: 'baut am Stadtrand',
+  ship: 'bringt Fracht in den Hafen', plane: 'fliegt den Flughafen an', rocket: 'startet, wenn dein Tagesziel steht',
+};
+export const projectJob = (index: number): string => PROJECT_JOB[projectAt(index).id];
+
+export const BUILDING_TEXT: Record<BuildingId, { levels: readonly [string, string, string] }> = {
+  house: { levels: ['Wohnhaus', 'Reihenhaus', 'Mietshaus'] },
+  park: { levels: ['Kleiner Park', 'Teichpark', 'Stadtpark'] },
+  cafe: { levels: ['Café', 'Bistro', 'Restaurant'] },
+  farm: { levels: ['Bauernhof', 'Gutshof', 'Windradhof'] },
+  market: { levels: ['Markthalle', 'Große Markthalle', 'Uhrturmhalle'] },
+  tower: { levels: ['Hochhaus', 'Wohnturm', 'Wolkenkratzer'] },
+  wheel: { levels: ['Riesenrad', 'Großes Riesenrad', 'Panoramarad'] },
+  stadium: { levels: ['Sportplatz', 'Stadion', 'Arena'] },
+  observatory: { levels: ['Sternwarte', 'Große Sternwarte', 'Raumzentrum'] },
+};
+const RANKS = ['Siedlung', 'Dorf', 'Kleinstadt', 'Stadt', 'Großstadt', 'Metropole'] as const;
+export const rankName = (rank: number): string => RANKS[rank]!;
+export const brickText = (count: number): string => `${count.toLocaleString('de-DE')} ${count === 1 ? 'Baustein' : 'Bausteine'}`;
+
+/** Was die Stadt bekommt, sobald dieses Projekt fertig ist. */
+export function projectReward(index: number): string {
+  const fresh = (Object.keys(BUILDING_TEXT) as BuildingId[]).find((id) => CONFIG.game.city.buildings[id].projects === index + 1);
+  const land = openBlocks(index + 1).length > openBlocks(index).length;
+  return [land && 'neues Land', fresh && BUILDING_TEXT[fresh].levels[0]].filter(Boolean).join(' und ');
 }

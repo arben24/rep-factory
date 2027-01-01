@@ -114,67 +114,76 @@ export const CONFIG = {
   /** Längste Pause in ms, bei der eine Serie "am Stück" weiterläuft. */
   setPauseMs: { squat: 5000, jumpingJack: 3000, kneePushup: 6000, pushup: 6000, plank: 1600 },
 
+  /**
+   * Schwung: Wer im Rhythmus bleibt, holt mehr aus jeder Wiederholung.
+   * Schneller als das Zieltempo bringt absichtlich nichts, damit die Technik sauber bleibt.
+   */
+  tempo: {
+    /** Zieltempo in ms pro Wiederholung. */
+    targetMs: { squat: 3000, jumpingJack: 1300, kneePushup: 3000, pushup: 3000 },
+    /** Wie schnell sich der Schwung dem aktuellen Tempo anpasst, je Wiederholung. */
+    response: 0.35,
+    /** Nach dieser Zeit ohne Wiederholung (Vielfaches des Zieltempos) fällt der Schwung ab. */
+    graceFactor: 1.5,
+    decayMs: 2500,
+    /** So lange Halten beim Plank ergibt vollen Schwung. */
+    plankFullMs: 30_000,
+    /** Zusätzlicher Ertrag bei vollem Schwung: 1 heißt doppelt so viel. */
+    bonus: 1,
+    /** Ab diesem Schwung heißt es "Volldampf". */
+    fullSteam: 0.8,
+  },
+
   game: {
-    /**
-     * Ertrag einer Wiederholung = base + seconds * Produktion pro Sekunde.
-     * So bleibt Training wertvoll, ohne dass je mehr Wiederholungen nötig werden.
-     */
+    /** Grundwerte pro Wiederholung, beim Plank pro Sekunde. */
     exercises: {
-      squat: { base: 100, seconds: 150, points: 2 },
-      jumpingJack: { base: 40, seconds: 60, points: 1 },
-      kneePushup: { base: 150, seconds: 220, points: 3 },
-      pushup: { base: 220, seconds: 320, points: 4 },
-      /** Pro gehaltener Sekunde. */
-      plank: { base: 20, seconds: 30, points: 0.5 },
+      squat: { parts: 1, energy: 10, points: 2 },
+      jumpingJack: { parts: 1, energy: 4, points: 1 },
+      kneePushup: { parts: 1, energy: 14, points: 3 },
+      pushup: { parts: 1.4, energy: 20, points: 4 },
+      plank: { parts: 1, energy: 2, points: 0.5 },
     },
-    /** Trainingspunkte für das Tagesziel, z. B. 30 Kniebeugen und 40 Hampelmänner. */
+    /** Trainingspunkte für das Tagesziel. */
     dailyGoal: 100,
     bonus: {
-      /** Bis zum Tagesziel. */
+      /** Ausgeruht, bis zum Tagesziel. */
       normal: 2,
-      /** An einem Ruhetag, also am Tag nach einem erreichten Tagesziel. */
+      /** Am Tag nach einem erreichten Tagesziel. Ein Ruhetag lohnt sich also. */
       restDay: 1,
       /** Nach dem Tagesziel sinkt der Bonus gleichmäßig bis hierhin ... */
       min: 0.25,
       /** ... und erreicht diesen Wert beim Vielfachen des Tagesziels. */
       minAtGoals: 2,
     },
-    /** Nach erreichtem Tagesziel laufen die Maschinen bis zum Ende des nächsten Tages schneller. */
-    restBoost: 1.5,
     /** So viele Tagesziele pro Woche bringen einen Stern. */
     weeklyGoal: 3,
-    /** Dauerhaft mehr Produktion je Stern. */
-    starBonus: 0.1,
-    /** Dauerhaft mehr Produktion je Erfolg. */
+    /** Dauerhaft mehr Ertrag je Stern und je Erfolg. */
+    starBonus: 0.05,
     achievementBonus: 0.02,
     /** Zusätzliche Energie für ein vollständig geschafftes Training, als Anteil des dabei Verdienten. */
     workoutBonus: 0.5,
-    /** So lange läuft die Produktion ohne dich weiter, in Stunden. */
-    storageHours: 2,
-    /** Alle so viele Stufen verdoppelt eine Maschine ihre Leistung. */
-    milestone: 25,
-    upgrades: {
-      crank: { cost: 400, growth: 1.12, perSecond: 0.2 },
-      conveyor: { cost: 9000, growth: 1.12, perSecond: 2.5 },
-      press: { cost: 200_000, growth: 1.12, perSecond: 30 },
-      hammer: { cost: 5_000_000, growth: 1.12, perSecond: 400 },
-      furnace: { cost: 120_000_000, growth: 1.12, perSecond: 6000 },
-      turbine: { cost: 4_000_000_000, growth: 1.12, perSecond: 120_000 },
-      /** Mehr Ertrag pro Wiederholung, je Stufe. */
-      gears: { cost: 2500, growth: 2.6, repBonus: 0.15 },
-      /** Zusätzliche Stunden Lager je Stufe. */
-      storage: { cost: 4000, growth: 3, hours: 1, maxLevel: 10 },
+    /** Jede Ausbaustufe einer Maschine vervielfacht den Ertrag pro Wiederholung. */
+    levelFactor: 1.13,
+    costGrowth: 1.17,
+    /** Jeder Umbau (Leistung am Stück) vervielfacht den Ertrag zusätzlich. */
+    tierFactor: 1.5,
+    machines: {
+      squat: { cost: 200, tiers: [10, 20, 30, 45] },
+      jumpingJack: { cost: 120, tiers: [20, 40, 70, 100] },
+      /** Der erste Umbau geht auch auf den Knien, danach zählen nur normale Liegestütze. */
+      pushup: { cost: 200, tiers: [5, 10, 18, 25] },
+      plank: { cost: 120, tiers: [20, 45, 75, 120] },
     },
-    /** Maschinen gibt es erst nach einer echten Leistung am Stück. Eine der Übungen genügt. */
-    unlocks: {
-      conveyor: { exercises: ['squat'], set: 10 },
-      press: { exercises: ['pushup', 'kneePushup'], set: 5 },
-      hammer: { exercises: ['jumpingJack'], set: 40 },
-      furnace: { exercises: ['pushup'], set: 10 },
-      turbine: { exercises: ['plank'], set: 60 },
+    /** Bedarf je Bauprojekt in Teilen. Jede weitere Runde durch die Liste wird teurer. */
+    projects: {
+      tractor: { squat: 25, jumpingJack: 30, pushup: 8, plank: 30 },
+      locomotive: { squat: 110, jumpingJack: 90, pushup: 40, plank: 110 },
+      crane: { squat: 200, jumpingJack: 140, pushup: 90, plank: 250 },
+      ship: { squat: 420, jumpingJack: 300, pushup: 150, plank: 450 },
+      plane: { squat: 750, jumpingJack: 600, pushup: 300, plank: 850 },
+      rocket: { squat: 1500, jumpingJack: 1200, pushup: 600, plank: 1700 },
     },
-    /** Ab dieser Abwesenheit erscheint beim Öffnen eine Zusammenfassung. */
-    welcomeBackMs: 60_000,
+    projectRoundFactor: 90,
     autosaveMs: 5000,
   },
 

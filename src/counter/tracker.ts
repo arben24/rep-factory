@@ -14,6 +14,10 @@ export type TrackerEvent =
 
 /** So lange nach einer Armbewegung gehören Hinweise nicht zur Kniebeuge. */
 const ARM_ACTIVITY_MS = 1500;
+/** So lange nach einem offenen Hampelmann kann eine Kniebewegung nur Federn sein. */
+const JACK_ACTIVITY_MS = 1200;
+/** Ab hier gilt das Beugen als begonnene Kniebeuge. */
+const SQUAT_STARTED = 0.35;
 
 /** Kalibriert einmal und lässt danach alle Zähler gleichzeitig laufen. Die Übung wird dadurch von selbst erkannt. */
 export class ExerciseTracker {
@@ -28,6 +32,10 @@ export class ExerciseTracker {
   counts: Record<ExerciseId, number> = { squat: 0, jumpingJack: 0, kneePushup: 0, pushup: 0, plank: 0 };
   private armsActiveAt = -Infinity;
   private floorAt = -Infinity;
+  private jackOpenAt = -Infinity;
+  private focus: ExerciseId = 'squat';
+  /** Übung, die das geführte Training gerade erwartet. Hilft nur der Anzeige, gezählt wird immer alles. */
+  expected: ExerciseId | null = null;
   private now = 0;
 
   /** Ist die Person gerade in Stützhaltung? */
@@ -40,10 +48,31 @@ export class ExerciseTracker {
     return this.calibration.done && !this.onFloor ? this.squat.status.problem : null;
   }
 
-  /** Fortschritt der laufenden Bewegung bis zum Zählpunkt, 0 bis 1. */
-  get progress(): number {
-    if (this.onFloor) return this.plank.holding ? 1 : this.pushup.status.progress;
-    return Math.max(this.squat.status.progress, this.jumpingJack.status.progress);
+  /** Übung, die gerade gemacht wird, und wie weit die Bewegung ist (0 bis 1). Treibt die Maschine live an. */
+  get live(): { exercise: ExerciseId; drive: number } {
+    const counter = {
+      squat: this.squat, jumpingJack: this.jumpingJack, kneePushup: this.pushup, pushup: this.pushup, plank: this.plank,
+    }[this.focus];
+    return { exercise: this.focus, drive: this.calibration.done ? counter.status.progress : 0 };
+  }
+
+  private updateFocus(t: number): void {
+    const pushup = this.kneePushups ? 'kneePushup' : 'pushup';
+    if (this.onFloor) {
+      this.focus = this.plank.holding || this.expected === 'plank' ? 'plank' : pushup;
+      return;
+    }
+    if (this.jumpingJack.status.phase === 'up') {
+      this.jackOpenAt = t;
+      this.focus = 'jumpingJack';
+    } else if (this.squat.status.progress > SQUAT_STARTED && t - this.jackOpenAt > JACK_ACTIVITY_MS) this.focus = 'squat';
+  }
+
+  /** Zeigt schon vor der ersten Bewegung die passende Maschine. */
+  expect(exercise: ExerciseId | null): void {
+    if (exercise === this.expected) return;
+    this.expected = exercise;
+    if (exercise) this.focus = exercise;
   }
 
   update(frame: PoseFrame): TrackerEvent | null {
@@ -56,6 +85,8 @@ export class ExerciseTracker {
     const pushup = this.pushup.update(frame);
     const plank = this.plank.update(frame);
     if ((this.jumpingJack.status.angle ?? 0) > CONFIG.jumpingJack.armsDown) this.armsActiveAt = frame.t;
+
+    this.updateFocus(frame.t);
 
     if (pushup) return this.report(pushup, this.kneePushups ? 'kneePushup' : 'pushup', frame.t);
     if (plank) return this.report(plank, 'plank', frame.t);
@@ -71,7 +102,8 @@ export class ExerciseTracker {
     for (const counter of [this.squat, this.jumpingJack, this.pushup, this.plank]) counter.reset();
     this.sets.reset();
     this.counts = { squat: 0, jumpingJack: 0, kneePushup: 0, pushup: 0, plank: 0 };
-    this.armsActiveAt = this.floorAt = -Infinity;
+    this.armsActiveAt = this.floorAt = this.jackOpenAt = -Infinity;
+    this.focus = this.expected ?? 'squat';
   }
 
   private report(event: CounterEvent, exercise: ExerciseId, t: number): TrackerEvent {

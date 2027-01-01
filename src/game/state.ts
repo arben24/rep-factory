@@ -1,19 +1,27 @@
 import type { ExerciseId } from '../counter/types';
 
-export type MachineId = 'crank' | 'conveyor' | 'press' | 'hammer' | 'furnace' | 'turbine';
-export type UpgradeId = MachineId | 'gears' | 'storage';
-export const MACHINE_IDS: readonly MachineId[] = ['crank', 'conveyor', 'press', 'hammer', 'furnace', 'turbine'];
-export const UPGRADE_IDS: readonly UpgradeId[] = [...MACHINE_IDS, 'gears', 'storage'];
+/** Jede Maschine gehört zu einer Übung und stellt einen Werkstoff her. Beide Liegestütz-Arten teilen sich eine. */
+export type MachineId = 'squat' | 'jumpingJack' | 'pushup' | 'plank';
+export const MACHINE_IDS: readonly MachineId[] = ['squat', 'jumpingJack', 'pushup', 'plank'];
+export const machineOf = (exercise: ExerciseId): MachineId => (exercise === 'kneePushup' ? 'pushup' : exercise);
+
+export type ProjectId = 'tractor' | 'locomotive' | 'crane' | 'ship' | 'plane' | 'rocket';
+export const PROJECT_IDS: readonly ProjectId[] = ['tractor', 'locomotive', 'crane', 'ship', 'plane', 'rocket'];
 
 export type Counts = Record<ExerciseId, number>;
+export type Materials = Record<MachineId, number>;
 export const noCounts = (): Counts => ({ squat: 0, jumpingJack: 0, kneePushup: 0, pushup: 0, plank: 0 });
+export const noMaterials = (): Materials => ({ squat: 0, jumpingJack: 0, pushup: 0, plank: 0 });
 
 export interface GameState {
-  version: 2;
+  version: 3;
+  /** Währung für den Ausbau der Maschinen. Entsteht nur durch Training. */
   energy: number;
-  /** Insgesamt verdiente Energie, für Erfolge. */
-  earned: number;
-  upgrades: Record<UpgradeId, number>;
+  levels: Materials;
+  /** Zahl fertiger Bauprojekte. Bestimmt auch, welches gerade gebaut wird. */
+  projectsDone: number;
+  /** Schon verbaute Teile des laufenden Projekts. */
+  built: Materials;
   /** Wiederholungen je Kalendertag, beim Plank Sekunden. */
   days: Record<string, Counts>;
   /** Längste Serie am Stück je Übung. */
@@ -21,32 +29,30 @@ export interface GameState {
   achievements: string[];
   /** Vollständig geschaffte geführte Trainings. */
   workouts: number;
+  /** Wiederholungen mit fast vollem Schwung. */
+  fullSteam: number;
   /** Liegestütze auf den Knien statt auf den Füßen. */
   kneePushups: boolean;
-  /** Letzter Tag, dessen Tagesziel einen Ruhetag ausgelöst hat. */
+  /** Letzter Tag mit Tagesziel, der den nächsten Tag zum Ruhetag macht. */
   lastGoalDay: string | null;
-  /** Bis dahin laufen die Maschinen schneller. */
-  restBoostUntil: number;
   stars: number;
   /** Montag der Woche, für die es zuletzt einen Stern gab. */
   lastStarWeek: string | null;
-  /** Bis zu diesem Zeitpunkt ist die Produktion gutgeschrieben. */
-  updatedAt: number;
 }
 
-export const newGame = (now: number): GameState => ({
-  version: 2,
+export const newGame = (): GameState => ({
+  version: 3,
   energy: 0,
-  earned: 0,
-  upgrades: { crank: 0, conveyor: 0, press: 0, hammer: 0, furnace: 0, turbine: 0, gears: 0, storage: 0 },
+  levels: noMaterials(),
+  projectsDone: 0,
+  built: noMaterials(),
   days: {},
   records: noCounts(),
   achievements: [],
   workouts: 0,
+  fullSteam: 0,
   kneePushups: true,
   lastGoalDay: null,
-  restBoostUntil: 0,
   stars: 0,
   lastStarWeek: null,
-  updatedAt: now,
 });

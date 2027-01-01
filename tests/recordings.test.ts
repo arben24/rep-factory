@@ -47,6 +47,36 @@ describe('Aufnahmen echter Personen', () => {
   });
 });
 
+describe('Live-Antrieb der Maschinen', () => {
+  const run = (name: string) => {
+    const tracker = new ExerciseTracker();
+    tracker.calibration.done = true;
+    tracker.kneePushups = false;
+    /** Vor jeder gezählten Wiederholung: aktive Übung und größter Ausschlag seit der letzten. */
+    const reps: Array<{ exercise: string; active: string; peak: number }> = [];
+    let peak = 0;
+    for (const frame of readRecording(fixture(name))) {
+      const event = tracker.update(frame);
+      peak = Math.max(peak, tracker.live.drive);
+      if (event?.type !== 'rep') continue;
+      reps.push({ exercise: event.exercise, active: tracker.live.exercise, peak });
+      peak = 0;
+    }
+    return reps;
+  };
+  // Jede gezählte Wiederholung hat vorher sichtbar die richtige Maschine ganz durchbewegt.
+  it.each(['squat', 'jumping-jack', 'jumping-jack-outdoor', 'pushup'])('%s', (name) => {
+    const reps = run(name);
+    expect(reps.length).toBeGreaterThan(0);
+    for (const rep of reps) expect(rep).toEqual({ exercise: rep.exercise, active: rep.exercise, peak: 1 });
+  });
+  it('zeigt im geführten Training schon vorher die passende Maschine', () => {
+    const tracker = new ExerciseTracker();
+    tracker.expect('plank');
+    expect(tracker.live).toEqual({ exercise: 'plank', drive: 0 });
+  });
+});
+
 const own = new URL('../recordings/', import.meta.url);
 const files = existsSync(own) ? readdirSync(own).filter((f) => f.endsWith('.json')) : [];
 describe.skipIf(files.length === 0)('Eigene Aufnahmen', () => {

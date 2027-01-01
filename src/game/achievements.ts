@@ -1,7 +1,6 @@
 import { CONFIG } from '../config';
 import { EXERCISE_IDS } from '../counter/types';
 import type { ExerciseId } from '../counter/types';
-import { MACHINE_IDS } from './state';
 import type { GameState } from './state';
 
 export interface Achievement {
@@ -21,7 +20,6 @@ const goalDays = (s: GameState) =>
   Object.values(s.days).filter(
     (day) => EXERCISE_IDS.reduce((sum, id) => sum + day[id] * CONFIG.game.exercises[id].points, 0) >= CONFIG.game.dailyGoal,
   ).length;
-const machines = (s: GameState) => MACHINE_IDS.filter((id) => s.upgrades[id] > 0).length;
 
 type Row = [id: string, name: string, text: string, target: number];
 const make = (group: Achievement['group'], value: Achievement['value'], rows: Row[]): Achievement[] =>
@@ -75,13 +73,15 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     ['workout-1', 'Nach Plan', 'Ein geführtes Training geschafft', 1],
     ['workout-15', 'Eingespielt', '15 geführte Trainings geschafft', 15],
   ]),
-  ...make('factory', machines, [
-    ['machines-3', 'Kleinbetrieb', '3 verschiedene Maschinen gebaut', 3],
-    ['machines-6', 'Großindustrie', 'Alle 6 Maschinen gebaut', 6],
+  ...make('factory', (s) => s.projectsDone, [
+    ['project-1', 'Es fährt!', 'Das erste Bauprojekt fertiggestellt', 1],
+    ['project-3', 'Baumeister', '3 Bauprojekte fertiggestellt', 3],
+    ['project-6', 'Abgehoben', 'Die Rakete fertiggestellt', 6],
+    ['project-12', 'Serienfertigung', '12 Bauprojekte fertiggestellt', 12],
   ]),
-  ...make('factory', (s) => s.earned, [
-    ['earned-1m', 'Erste Million', '1 Million Energie erzeugt', 1e6],
-    ['earned-1b', 'Milliardenwerk', '1 Milliarde Energie erzeugt', 1e9],
+  ...make('factory', (s) => s.fullSteam, [
+    ['steam-20', 'Volldampf', '20 Wiederholungen mit vollem Schwung', 20],
+    ['steam-500', 'Uhrwerk', '500 Wiederholungen mit vollem Schwung', 500],
   ]),
 ];
 

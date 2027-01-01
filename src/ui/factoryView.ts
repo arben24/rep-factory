@@ -1,83 +1,88 @@
-import { CONFIG } from '../config';
 import type { GameSnapshot } from '../game/game';
+import { projectAt } from '../game/game';
 import { MACHINE_IDS } from '../game/state';
-import type { MachineId, UpgradeId } from '../game/state';
+import type { MachineId } from '../game/state';
 import { formatNumber } from './format';
-import { COLOR, box, disc, gear, prepare } from './scene/canvas';
-import { drawWall } from './scene/hall';
-import { drawBlueprint, drawMachines } from './scene/machines';
+import { COLOR, MATERIAL_COLOR, box, disc, prepare } from './scene/canvas';
+import { drawWall, projectProgress } from './scene/hall';
+import { atRest, drawMachine } from './scene/machines';
+import type { Motion } from './scene/machines';
+import { complete, drawProject } from './scene/projects';
 import { drawWorker, idleFigure } from './scene/worker';
-import { UPGRADE_TEXT, gateText } from './texts';
+import { MATERIAL_TEXT, exerciseName, machineName, projectName, tierText } from './texts';
 
-type Upgrade = GameSnapshot['upgrades'][number];
-const isMachine = (id: UpgradeId): id is MachineId => (MACHINE_IDS as readonly UpgradeId[]).includes(id);
+type Machine = GameSnapshot['machines'][number];
 
-interface Row {
+interface Card {
   root: HTMLElement;
+  canvas: HTMLCanvasElement;
   button: HTMLButtonElement;
-  name: HTMLElement;
-  level: HTMLElement;
-  effect: HTMLElement;
-  cost: HTMLElement;
-  canvas: HTMLCanvasElement | null;
-  gate: HTMLElement | null;
-  bar: HTMLElement | null;
-  /** Kurzer Schub nach dem Kauf. */
-  boost: number;
-  phase: number;
-  visible: boolean;
+  text: (name: string, value: string) => void;
+  bar: HTMLElement;
+  motion: Motion;
+  /** Restzeit des Probelaufs nach einem Ausbau, in Sekunden. */
+  demo: number;
+  /** Zuletzt gezeichneter Zustand. Eine stehende Maschine muss nicht neu gezeichnet werden. */
+  drawn: string;
 }
 
 const HEADER = `
   <div class="energy"><strong data-v="energy"></strong><span>Energie</span></div>
-  <div class="rate"><span data-v="rate"></span><span class="tag" data-v="boost"></span></div>
   <div class="goalbar" role="img" data-v="goalbar"><i></i></div>
   <div class="chips">
     <span>Tagesziel<b data-v="goal"></b></span><span>Woche<b data-v="week"></b></span>
     <span>Bonus<b data-v="bonus"></b></span><span>Sterne<b data-v="stars"></b></span>
   </div>`;
+const PROJECT = `
+  <canvas id="project-canvas" aria-hidden="true"></canvas>
+  <div class="project-info"><h2 data-v="project"></h2><ul class="needs">${MACHINE_IDS.map(
+    (id) => `<li data-need="${id}"><span class="what"></span><span class="bar"><i></i></span><span class="amount"></span></li>`,
+  ).join('')}</ul></div>`;
+const CARD = `
+  <canvas aria-hidden="true"></canvas>
+  <div class="info">
+    <div><b data-v="name"></b> <span class="level" data-v="level"></span></div>
+    <span class="effect" data-v="effect"></span>
+    <span class="gate"><span data-v="next"></span><span class="bar"><i></i></span><span data-v="best"></span></span>
+    <button class="buy">Ausbauen: <b data-v="cost"></b></button>
+  </div>`;
 
-/** Zeichnet die Fabrik als Gebäude: ein Stockwerk je Maschine. Braucht nur einen GameSnapshot. */
+const DEMO_S = 1.8;
+
+/** Startseite: laufendes Bauprojekt, die vier Maschinen und alles, was schon fertig ist. Braucht nur einen GameSnapshot. */
 export class FactoryView {
   private readonly parts = new Map<string, HTMLElement>();
-  private readonly rows = new Map<UpgradeId, Row>();
-  private readonly ground: HTMLCanvasElement;
-  private groundVisible = true;
+  private readonly cards = new Map<MachineId, Card>();
+  private readonly needs = new Map<MachineId, HTMLElement>();
+  private readonly canvas: HTMLCanvasElement;
   private snapshot: GameSnapshot | null = null;
   private lastDraw = 0;
-  private wheel = 0;
-  private readonly observer: IntersectionObserver;
+  private galleryCount = -1;
 
   constructor(
     header: HTMLElement,
-    tower: HTMLElement,
-    workshop: HTMLElement,
-    private readonly onBuy: (id: UpgradeId) => boolean,
+    project: HTMLElement,
+    machines: HTMLElement,
+    private readonly gallery: HTMLElement,
+    private readonly onBuy: (id: MachineId) => boolean,
   ) {
     header.innerHTML = HEADER;
-    for (const part of header.querySelectorAll<HTMLElement>('[data-v]')) this.parts.set(part.dataset.v!, part);
-    this.observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        const row = [...this.rows.values()].find((r) => r.canvas === entry.target);
-        if (row) row.visible = entry.isIntersecting;
-        else this.groundVisible = entry.isIntersecting;
-      }
-    });
-    // Das oberste Stockwerk ist die stärkste Maschine, unten liegt die Trainingshalle.
-    for (const id of [...MACHINE_IDS].reverse()) this.createRow(id, tower);
-    for (const id of ['gears', 'storage'] as const) this.createRow(id, workshop);
-    this.ground = document.createElement('canvas');
-    this.ground.className = 'ground';
-    tower.append(this.ground);
-    this.observer.observe(this.ground);
+    project.innerHTML = PROJECT;
+    for (const root of [header, project])
+      for (const part of root.querySelectorAll<HTMLElement>('[data-v]')) this.parts.set(part.dataset.v!, part);
+    for (const id of MACHINE_IDS) {
+      const row = project.querySelector<HTMLElement>(`[data-need="${id}"]`)!;
+      row.querySelector<HTMLElement>('i')!.style.background = MATERIAL_COLOR[id];
+      this.needs.set(id, row);
+      machines.append(this.createCard(id));
+    }
+    this.canvas = project.querySelector('canvas')!;
   }
 
   render(s: GameSnapshot): void {
     this.snapshot = s;
     const text = (name: string, value: string) => setText(this.parts.get(name)!, value);
     text('energy', formatNumber(s.energy));
-    text('rate', `${formatNumber(s.perSecond)} pro Sekunde`);
-    text('boost', s.boosted ? `Maschinen × ${CONFIG.game.restBoost.toLocaleString('de-DE')}` : '');
     text('goal', `${Math.floor(s.points)} / ${s.dailyGoal}`);
     text('week', `${s.weekGoals} / ${s.weeklyGoal}`);
     text('bonus', `× ${(Math.round(s.bonus * 100) / 100).toLocaleString('de-DE')}`);
@@ -85,110 +90,132 @@ export class FactoryView {
     const bar = this.parts.get('goalbar')!;
     bar.setAttribute('aria-label', `Tagesziel: ${Math.floor(s.points)} von ${s.dailyGoal} Punkten`);
     (bar.firstElementChild as HTMLElement).style.width = `${Math.min(100, (s.points / s.dailyGoal) * 100)}%`;
-    for (const upgrade of s.upgrades) this.renderRow(upgrade);
+
+    text('project', `Im Bau: ${projectName(s.project.index)}`);
+    for (const id of MACHINE_IDS) {
+      const row = this.needs.get(id)!;
+      const { built, needs } = s.project;
+      setText(row.querySelector('.what')!, `${MATERIAL_TEXT[id].name} (${exerciseName(id === 'plank' ? 'plank' : id).replace('Sekunden ', '')})`);
+      setText(row.querySelector('.amount')!, built[id] >= needs[id] ? 'fertig'
+        : needs[id] < 10_000 ? `${formatNumber(Math.floor(built[id]))} / ${formatNumber(needs[id])}`
+        : `${Math.floor((built[id] / needs[id]) * 100)} %`);
+      row.querySelector<HTMLElement>('i')!.style.width = `${Math.min(100, (built[id] / needs[id]) * 100)}%`;
+    }
+    for (const machine of s.machines) this.renderCard(machine);
+    this.renderGallery(s.project.index);
   }
 
-  /** Zeichnet die sichtbaren Stockwerke, höchstens 30-mal pro Sekunde. */
+  /** Höchstens 30-mal pro Sekunde. Die Maschinen stehen still: Antrieb gibt es nur im Training. */
   draw(now: number): void {
     const s = this.snapshot;
     if (!s || now - this.lastDraw < 30) return;
     const dt = Math.min(0.1, (now - this.lastDraw) / 1000);
     this.lastDraw = now;
-    for (const u of s.upgrades) {
-      const row = this.rows.get(u.id)!;
-      row.boost *= Math.exp(-dt / 0.6);
-      row.phase += dt * (s.boosted ? 1.5 : 1) * (1 + row.boost * 5);
-      if (row.canvas && row.visible && isMachine(u.id)) this.drawFloor(row.canvas, u.id, u, row);
-    }
-    if (this.groundVisible) this.drawGround(s, now / 1000, dt);
+    this.drawProjectScene(s, now / 1000);
+    for (const machine of s.machines) this.drawCard(machine, this.cards.get(machine.id)!, dt);
   }
 
-  private drawFloor(canvas: HTMLCanvasElement, id: MachineId, u: Upgrade, row: Row): void {
-    const view = prepare(canvas);
+  private drawProjectScene(s: GameSnapshot, t: number): void {
+    const view = prepare(this.canvas);
     if (!view) return;
     const { ctx, w, h } = view;
-    if (u.level === 0) {
-      drawBlueprint(ctx, id, w - h * 1.15 - (u.gate ? 0 : 110), h - 6, h * 1.1, h * 0.8);
-      return;
-    }
-    box(ctx, 0, 0, w, h, MACHINE_IDS.indexOf(id) % 2 === 0 ? COLOR.wall : '#2b3542');
-    box(ctx, 0, h - 8, w, 8, COLOR.slab);
-    if (id === 'furnace') {
-      const glow = ctx.createLinearGradient(0, h, 0, 0);
-      glow.addColorStop(0, 'rgba(255,122,60,0.22)');
-      glow.addColorStop(1, 'rgba(255,122,60,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, w, h - 8);
-    }
-    drawMachines(ctx, id, u.level, 10, h - 8, w - 20, h * 0.56, row.phase);
-  }
-
-  private drawGround(s: GameSnapshot, t: number, dt: number): void {
-    const view = prepare(this.ground);
-    if (!view) return;
-    const { ctx, w, h } = view;
-    this.wheel += dt * (s.boosted ? 0.6 : 0.3);
     drawWall(ctx, w, h, new Date().getHours());
-    const floor = h - 14;
-    gear(ctx, w * 0.5, floor - h * 0.34, h * 0.31, 14, this.wheel, '#35404d', COLOR.wallDark);
-    box(ctx, 0, floor, w, 14, COLOR.slab);
+    const floor = h - 12;
+    box(ctx, 0, floor, w, 12, COLOR.slab);
+    const width = Math.min(w * 0.68, ((h - 26) / 0.6) * 0.98);
+    drawProject(ctx, projectAt(s.project.index).id, w - width - 10, floor, width, projectProgress(s));
     const resting = s.restDay && s.points === 0;
-    drawWorker(ctx, idleFigure(t, resting), w * 0.5, floor + 2, h * 0.78, strengthOf(s));
+    const x = (w - width) / 2;
+    drawWorker(ctx, idleFigure(t, resting), x, floor + 2, h * 0.62, strengthOf(s));
     if (resting) {
       ctx.fillStyle = '#f4f5f7';
       for (let i = 0; i < 3; i++) {
         const k = (t * 0.35 + i / 3) % 1;
         ctx.globalAlpha = Math.sin(k * Math.PI);
         ctx.font = `700 ${12 + k * 12}px system-ui, sans-serif`;
-        ctx.fillText('Z', w * 0.43 - k * 26, floor - h * 0.5 - k * 34);
+        ctx.fillText('Z', x - 14 - k * 14, floor - h * 0.4 - k * 34);
       }
       ctx.globalAlpha = 1;
     }
-    for (let i = 0; i < Math.min(7, s.stars); i++) disc(ctx, w - 20 - i * 16, 18, 5, COLOR.amber);
+    for (let i = 0; i < Math.min(7, s.stars); i++) disc(ctx, w - 16 - i * 15, 14, 5, COLOR.amber);
   }
 
-  private createRow(id: UpgradeId, parent: HTMLElement): void {
-    const root = document.createElement('div');
-    root.className = isMachine(id) ? 'floor' : 'card';
-    root.dataset.id = id;
-    root.innerHTML = `${isMachine(id) ? '<canvas aria-hidden="true"></canvas>' : ''}
-      <div class="info"><b class="name"></b> <span class="level"></span><span class="effect"></span>${isMachine(id) ? '<span class="gate"><span class="bar"><i></i></span><span class="best"></span></span>' : ''}</div>
-      <button class="buy"><span class="cost"></span></button>`;
-    const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
-    const row: Row = {
-      root, button: find('button'), name: find('.name'), level: find('.level'), effect: find('.effect'), cost: find('.cost'),
-      canvas: root.querySelector('canvas'), gate: root.querySelector<HTMLElement>('.gate'), bar: root.querySelector<HTMLElement>('.bar i'), boost: 0, phase: Math.random() * 10, visible: true,
-    };
-    setText(row.name, UPGRADE_TEXT[id].name);
-    row.button.addEventListener('click', () => {
-      if (this.onBuy(id)) row.boost = 1;
-    });
-    if (row.canvas) this.observer.observe(row.canvas);
-    parent.append(root);
-    this.rows.set(id, row);
-  }
-
-  private renderRow(u: Upgrade): void {
-    const row = this.rows.get(u.id)!;
-    const next = CONFIG.game.milestone - (u.level % CONFIG.game.milestone);
-    row.root.classList.toggle('locked', u.gate !== null);
-    row.root.classList.toggle('empty', u.level === 0);
-    setText(row.level, u.level === 0 ? '' : `Stufe ${u.level}`);
-    setText(row.effect, u.gate ? gateText(u.gate)
-      : u.output ? `${formatNumber(u.output)}/s, × 2 in ${next} Stufen`
-      : UPGRADE_TEXT[u.id].effect);
-    if (row.bar) {
-      row.gate!.hidden = u.gate === null;
-      if (u.gate) {
-        row.bar.style.width = `${(u.gate.best / u.gate.set) * 100}%`;
-        setText(row.gate!.lastElementChild!, `${u.gate.best} / ${u.gate.set}`);
-      }
+  private drawCard(u: Machine, card: Card, dt: number): void {
+    const m = card.motion;
+    if (card.demo > 0) {
+      card.demo = Math.max(0, card.demo - dt);
+      const k = 1 - card.demo / DEMO_S;
+      m.drive = u.id === 'plank' ? (k < 1 ? 1 : 0) : Math.sin(k * Math.PI * 2) ** 2;
+      m.momentum = m.charge = Math.sin(k * Math.PI);
+      m.wheel += dt * 6;
+      m.time += dt;
     }
-    setText(row.cost, u.maxed ? 'Maximum' : formatNumber(u.cost));
-    row.button.hidden = u.gate !== null;
-    row.button.disabled = !u.affordable;
-    const label = u.level === 0 ? `${UPGRADE_TEXT[u.id].name} bauen` : `${UPGRADE_TEXT[u.id].name} ausbauen`;
-    if (row.button.getAttribute('aria-label') !== label) row.button.setAttribute('aria-label', label);
+    const key = `${card.demo} ${u.tier} ${u.level} ${card.canvas.clientWidth}`;
+    if (key === card.drawn) return;
+    const view = prepare(card.canvas);
+    if (!view) return;
+    card.drawn = key;
+    const { ctx, w, h } = view;
+    box(ctx, 0, 0, w, h, COLOR.wall);
+    box(ctx, 0, h - 8, w, 8, COLOR.slab);
+    drawMachine(ctx, u.id, w / 2, h - 8, Math.min(h * 0.78, w * 0.84), u.tier, u.level, m);
+  }
+
+  private createCard(id: MachineId): HTMLElement {
+    const root = document.createElement('div');
+    root.className = 'machine';
+    root.dataset.id = id;
+    root.innerHTML = CARD;
+    const views = new Map([...root.querySelectorAll<HTMLElement>('[data-v]')].map((e) => [e.dataset.v!, e]));
+    const card: Card = {
+      root, canvas: root.querySelector('canvas')!, button: root.querySelector('button')!,
+      text: (name, value) => setText(views.get(name)!, value),
+      bar: root.querySelector<HTMLElement>('.bar i')!, motion: atRest(), demo: 0, drawn: '',
+    };
+    card.bar.style.background = MATERIAL_COLOR[id];
+    card.button.addEventListener('click', () => {
+      if (this.onBuy(id)) card.demo = DEMO_S;
+    });
+    this.cards.set(id, card);
+    return root;
+  }
+
+  private renderCard(u: Machine): void {
+    const card = this.cards.get(u.id)!;
+    const name = machineName(u.id, u.tier);
+    card.text('name', name);
+    card.text('level', `Stufe ${u.level + 1}`);
+    card.text('effect', `${formatNumber(u.parts)} ${MATERIAL_TEXT[u.id].name} pro ${MATERIAL_TEXT[u.id].per}`);
+    card.text('next', u.next ? `Umbau: ${tierText(u.id, u.next)}` : 'Vollständig umgebaut');
+    card.text('best', u.next ? `${u.next.best} / ${u.next.set}` : '');
+    card.bar.parentElement!.hidden = u.next === null;
+    card.bar.style.width = u.next ? `${(u.next.best / u.next.set) * 100}%` : '0';
+    card.text('cost', formatNumber(u.cost));
+    card.button.disabled = !u.affordable;
+    const label = `${name} ausbauen für ${formatNumber(u.cost)} Energie`;
+    if (card.button.getAttribute('aria-label') !== label) card.button.setAttribute('aria-label', label);
+  }
+
+  private renderGallery(count: number): void {
+    if (count === this.galleryCount) return;
+    this.galleryCount = count;
+    this.gallery.parentElement!.hidden = count === 0;
+    const first = Math.max(0, count - 12);
+    this.gallery.replaceChildren(
+      ...Array.from({ length: count - first }, (_, i) => {
+        const index = count - 1 - i;
+        const item = document.createElement('li');
+        const canvas = document.createElement('canvas');
+        const label = document.createElement('span');
+        label.textContent = projectName(index);
+        item.append(canvas, label);
+        requestAnimationFrame(() => {
+          const view = prepare(canvas);
+          if (view) drawProject(view.ctx, projectAt(index).id, view.w * 0.04, view.h - 2, view.w * 0.92, complete);
+        });
+        return item;
+      }),
+    );
   }
 }
 

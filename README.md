@@ -2,7 +2,7 @@
 
 Ein Incremental Game, das mit echten Fitnessübungen vor der Handykamera gesteuert wird.
 
-**Stand:** Spiel auf dem Handy mit gezeichneter Fabrik. Eine Spielfigur macht die eigenen Bewegungen live mit. Erkannt werden Kniebeugen, Hampelmänner, Liegestütze (normal oder auf den Knien) und Plank. Neue Maschinen gibt es für Serien am Stück. Dazu kommen geführte Trainings, Erfolge und Offline-Fortschritt. Die Anzeige auf dem Fernseher ist zurückgestellt.
+**Stand:** Der Spieler ist der Motor. Nichts läuft von selbst: Jede Übung treibt live eine Maschine an (Kniebeugen die Presse, Hampelmänner den Ofen, Liegestütze den Hammer, Plank den Generator). Die Teile wandern in Bauprojekte vom Traktor bis zur Rakete. Gleichmäßiger Rhythmus bringt bis zu doppelt so viel, Serien am Stück bauen die Maschinen um. Dazu kommen geführte Trainings und Erfolge. Die Anzeige auf dem Fernseher ist zurückgestellt.
 
 ## Datenschutz
 
@@ -30,12 +30,12 @@ Beim ersten Start werden die Modelle geladen (15 MB, mit Prüfsumme).
 | `src/game/` | Spiellogik und Spielstand, ohne Browser testbar |
 | `src/training.ts` | Trainingsablauf: verbindet Kamera, Zähler, Spiel und Anzeige |
 | `src/ui/` | Fabrik, Erfolge, Töne, Ansagen, Texte |
-| `src/ui/scene/` | Zeichnungen: Halle, Maschinen, Spielfigur |
+| `src/ui/scene/` | Zeichnungen: Halle, Maschinen, Bauprojekte, Spielfigur |
 | `src/config.ts` | alle Schwellwerte und Balancing-Zahlen |
 
 `FactoryView` braucht nur einen `GameSnapshot` (reines JSON). Damit kann später auch der Fernseher das Spiel anzeigen.
 
-Spieltempo über 12 Wochen simulieren: `PACING=1 npx vitest run tests/game.test.ts`
+Spieltempo über 16 Wochen simulieren: `PACING=1 npx vitest run tests/game.test.ts`
 
 ## Veröffentlichen
 

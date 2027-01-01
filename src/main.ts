@@ -1,10 +1,11 @@
 import './style.css';
 import { CONFIG } from './config';
-import { addRep, advance, buyUpgrade, finishWorkout, snapshot } from './game/game';
+import { addRep, buyUpgrade, finishWorkout, snapshot, tierOf } from './game/game';
 import { collectAchievements } from './game/achievements';
 import type { Achievement } from './game/achievements';
 import { loadGame, parseSave, saveGame, serialize } from './game/save';
 import { newGame } from './game/state';
+import { MACHINE_IDS, machineOf, noMaterials } from './game/state';
 import type { GameState, MachineId } from './game/state';
 import { WORKOUTS, WorkoutRun, planSteps } from './game/workout';
 import type { WorkoutPlan } from './game/workout';
@@ -12,8 +13,8 @@ import { sounds, startTraining, stopTraining } from './training';
 import type { TrainingHost } from './training';
 import { downloadJson } from './ui/download';
 import { FactoryView } from './ui/factoryView';
-import { formatDuration, formatNumber } from './ui/format';
-import { UPGRADE_TEXT, amountText, countText } from './ui/texts';
+import { formatNumber } from './ui/format';
+import { MATERIAL_TEXT, amountText, countText, machineName, projectName } from './ui/texts';
 import { renderTrophies } from './ui/trophies';
 import { voice } from './ui/voice';
 
@@ -24,21 +25,23 @@ const planDialog = el<HTMLDialogElement>('plan-dialog');
 const trophyDialog = el<HTMLDialogElement>('trophy-dialog');
 const summaryDialog = el<HTMLDialogElement>('summary-dialog');
 
-const loaded = loadGame(localStorage, Date.now());
+const loaded = loadGame(localStorage);
 let state: GameState = loaded.state;
 let training = false;
 /** Was die laufende Einheit gebracht hat, für die Zusammenfassung. */
 let session = newSession();
 
 function newSession() {
-  return { gain: 0, bonus: 0, unlocked: [] as MachineId[], achievements: [] as Achievement[], records: new Map<string, string>() };
+  return {
+    energy: 0, bonus: 0, parts: noMaterials(), projects: [] as number[], rebuilt: [] as MachineId[],
+    achievements: [] as Achievement[], records: new Map<string, string>(),
+  };
 }
 
-const view = new FactoryView(el('status'), el('tower'), el('shop'), (id) => {
-  const bought = buyUpgrade(state, id, Date.now());
+const view = new FactoryView(el('status'), el('project'), el('machines'), el('gallery'), (id) => {
+  const bought = buyUpgrade(state, id);
   if (bought) {
     sounds.start().then(() => sounds.buy(), () => {});
-    announce(collectAchievements(state));
     save();
   }
   render();
@@ -47,17 +50,19 @@ const view = new FactoryView(el('status'), el('tower'), el('shop'), (id) => {
 
 const host: TrainingHost = {
   snapshot: () => snapshot(state, Date.now()),
-  rep(exercise, amount, set) {
-    const result = addRep(state, exercise, Date.now(), amount, set);
-    session.gain += result.gain;
-    session.unlocked.push(...result.unlocked);
+  rep(exercise, amount, set, tempo) {
+    const result = addRep(state, exercise, Date.now(), amount, set, tempo);
+    session.energy += result.energy;
+    session.parts[machineOf(exercise)] += result.parts;
+    if (result.rebuilt) session.rebuilt.push(result.rebuilt);
+    if (result.projectDone !== null) session.projects.push(result.projectDone);
     session.achievements.push(...result.achievements);
     if (result.record && set >= 3) session.records.set(exercise, `${amountText(exercise, set)} am Stück`);
     save();
     return result;
   },
   workoutDone() {
-    const result = finishWorkout(state, session.gain);
+    const result = finishWorkout(state, session.energy);
     session.bonus += result.bonus;
     session.achievements.push(...result.achievements);
     save();
@@ -79,22 +84,13 @@ function say(text: string, bad = false): void {
 }
 
 function announce(achievements: Achievement[]): void {
-  if (achievements.length > 0) say(`Erfolg geschafft: ${achievements.map((a) => a.name).join(', ')}`);
+  if (achievements.length > 3) say(`${achievements.length} Erfolge geschafft`);
+  else if (achievements.length > 0) say(`Erfolg geschafft: ${achievements.map((a) => a.name).join(', ')}`);
 }
 
 function render(): void {
   view.render(snapshot(state, Date.now()));
   el('trophy-count').textContent = String(state.achievements.length);
-}
-
-/** Holt die Produktion nach und meldet längere Abwesenheit. */
-function catchUp(): void {
-  const result = advance(state, Date.now());
-  if (result.elapsedMs >= CONFIG.game.welcomeBackMs && result.gain > 0) {
-    const full = result.storageFull ? ' Das Lager ist voll.' : '';
-    say(`Willkommen zurück! In ${formatDuration(result.elapsedMs)} kamen ${formatNumber(result.gain)} Energie dazu.${full}`);
-  }
-  render();
 }
 
 // --- Training auswählen und starten
@@ -153,9 +149,12 @@ function endTraining(): void {
 }
 
 function showSummary(counts: string): void {
-  const rows: Array<[string, string]> = [[counts, `+${formatNumber(session.gain)} Energie`]];
+  const rows: Array<[string, string]> = [[counts, `+${formatNumber(session.energy)} Energie`]];
+  const parts = MACHINE_IDS.filter((id) => session.parts[id] > 0).map((id) => `${formatNumber(session.parts[id])} ${MATERIAL_TEXT[id].name}`);
+  rows.push(['Hergestellt', parts.join(', ')]);
   if (session.bonus > 0) rows.push(['Training vollständig geschafft', `+${formatNumber(session.bonus)} Energie`]);
-  for (const id of session.unlocked) rows.push([UPGRADE_TEXT[id].name, 'Freigeschaltet']);
+  for (const index of session.projects) rows.push([projectName(index), 'Fertig gebaut']);
+  for (const id of new Set(session.rebuilt)) rows.push([machineName(id, tierOf(state, id)), 'Umgebaut']);
   for (const record of session.records.values()) rows.push([record, 'Neuer Rekord']);
   for (const a of session.achievements) rows.push([a.name, 'Erfolg']);
   el('summary').replaceChildren(
@@ -207,7 +206,6 @@ voiceBox.addEventListener('change', () => {
 });
 
 el('export-button').addEventListener('click', () => {
-  advance(state, Date.now());
   downloadJson(serialize(state), 'repfactory-spielstand');
 });
 el('import-button').addEventListener('click', () => importFile.click());
@@ -219,7 +217,6 @@ importFile.addEventListener('change', async () => {
     const imported = parseSave(await file.text());
     if (!confirm('Der jetzige Spielstand wird durch die Datei ersetzt. Fortfahren?')) return;
     state = imported;
-    advance(state, Date.now());
     save();
     say('Spielstand geladen.');
     render();
@@ -229,7 +226,7 @@ importFile.addEventListener('change', async () => {
 });
 el('new-button').addEventListener('click', () => {
   if (!confirm('Wirklich neu beginnen? Der jetzige Spielstand wird gelöscht. Sichere ihn vorher mit „Exportieren“.')) return;
-  state = newGame(Date.now());
+  state = newGame();
   save();
   say('Neues Spiel begonnen.');
   render();
@@ -238,25 +235,23 @@ el('new-button').addEventListener('click', () => {
 // --- Laufender Betrieb
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') {
-    advance(state, Date.now());
-    save();
-  } else catchUp();
+  if (document.visibilityState === 'hidden') save();
+  else render();
 });
 // Ein zweiter offener Tab übernimmt den neuesten Stand, statt ihn zu überschreiben.
 window.addEventListener('storage', () => {
-  if (!training) state = loadGame(localStorage, Date.now()).state;
+  if (training) return;
+  state = loadGame(localStorage).state;
+  render();
 });
 
-catchUp();
+announce(collectAchievements(state));
+render();
 if (loaded.broken) say('Der Spielstand war beschädigt. Eine Kopie ist gesichert, das Spiel beginnt neu.', true);
+// Nur wegen des Tageswechsels: Ohne Training ändert sich am Spielstand nichts.
 setInterval(() => {
-  if (document.visibilityState !== 'visible') return;
-  advance(state, Date.now());
-  if (training) return;
-  announce(collectAchievements(state));
-  render();
-}, 200);
+  if (!training && document.visibilityState === 'visible') render();
+}, 30_000);
 setInterval(() => {
   if (document.visibilityState === 'visible') save();
 }, CONFIG.game.autosaveMs);

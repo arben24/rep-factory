@@ -22,6 +22,8 @@ export class Sounds {
     else if (exercise === 'jumpingJack') this.play([[note * 1.2, 0.11]]);
     else this.play([[note, 0.07], [note * 1.335, 0.15]]);
   }
+  /** Die Presse setzt auf: Du bist tief genug. */
+  stamp(): void { this.play([[130, 0.05], [75, 0.12]]); }
   record(): void { this.play([[784, 0.09], [988, 0.09], [1319, 0.3]]); }
   unlock(): void { this.play([[392, 0.14], [523, 0.14], [659, 0.14], [784, 0.14], [1047, 0.5]]); }
   tick(): void { this.play([[660, 0.08]]); }

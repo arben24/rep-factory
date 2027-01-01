@@ -15,7 +15,7 @@ const ICONS: Record<Achievement['group'], string> = {
 
 export function renderTrophies(root: HTMLElement, summary: HTMLElement, s: GameState): void {
   const percent = Math.round(s.achievements.length * CONFIG.game.achievementBonus * 100);
-  summary.textContent = `${s.achievements.length} von ${ACHIEVEMENTS.length} geschafft. Zusammen bringen sie ${percent} % mehr Produktion.`;
+  summary.textContent = `${s.achievements.length} von ${ACHIEVEMENTS.length} geschafft. Zusammen bringen sie ${percent} % mehr aus jeder Wiederholung.`;
   root.replaceChildren(
     ...ACHIEVEMENTS.map((a) => {
       const earned = s.achievements.includes(a.id);

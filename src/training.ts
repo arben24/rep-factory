@@ -2,8 +2,10 @@ import { CONFIG } from './config';
 import { ExerciseTracker } from './counter/tracker';
 import type { TrackerEvent } from './counter/tracker';
 import type { ExerciseId } from './counter/types';
-import { nextUnlockText } from './ui/progressText';
+import { TempoMeter } from './counter/tempo';
+import { nextGoalText } from './ui/progressText';
 import type { GameSnapshot, RepResult } from './game/game';
+import { machineOf } from './game/state';
 import type { Counts } from './game/state';
 import type { WorkoutRun } from './game/workout';
 import { AutoModel } from './pose/autoModel';
@@ -17,16 +19,17 @@ import { formatNumber } from './ui/format';
 import { FpsMeter } from './ui/fpsMeter';
 import { prepare } from './ui/scene/canvas';
 import { Hall } from './ui/scene/hall';
-import { WorkerPose, drawWorker, fitWorker } from './ui/scene/worker';
+import { MATERIAL_TEXT } from './ui/texts';
+import { WorkerPose } from './ui/scene/worker';
 import { drawSkeleton } from './ui/skeleton';
 import { Sounds } from './ui/sounds';
-import { CALIBRATION_TEXT, PHASE_TEXT, PROBLEM_TEXT, REJECT_TEXT, UPGRADE_TEXT, amountText, countText, exerciseName } from './ui/texts';
+import { CALIBRATION_TEXT, PHASE_TEXT, PROBLEM_TEXT, REJECT_TEXT, amountText, countText, exerciseName, machineName, projectName } from './ui/texts';
 import { voice } from './ui/voice';
 import { keepScreenAwake } from './ui/wakeLock';
 
 /** Verbindung zum Spiel. Das Training kennt die Spielregeln selbst nicht. */
 export interface TrainingHost {
-  rep(exercise: ExerciseId, amount: number, set: number): RepResult;
+  rep(exercise: ExerciseId, amount: number, set: number, tempo: number): RepResult;
   workoutDone(): void;
   snapshot(): GameSnapshot;
 }
@@ -45,7 +48,8 @@ const saveDialog = el<HTMLDialogElement>('save-dialog');
 export const sounds = new Sounds();
 const tracker = new ExerciseTracker();
 const meter = new FpsMeter();
-const hall = new Hall();
+const tempo = new TempoMeter();
+const hall = new Hall(() => sounds.stamp());
 const worker = new WorkerPose();
 
 let detector: PoseDetector | null = null;
@@ -104,6 +108,7 @@ function switchModel(variant: ModelVariant, auto: boolean): void {
 function processFrame(frame: PoseFrame): void {
   recorder?.add(frame);
   worker.update(frame);
+  tracker.expect(workout?.step?.exercise ?? null);
   handle(tracker.update(frame), frame.t);
 
   // Erst nach einem Moment melden: Beim Hinlegen sind die Beine kurz schlecht zu sehen.
@@ -144,7 +149,7 @@ function handle(event: TrackerEvent | null, t: number): void {
   lastSet = event.set;
   if (event.set === event.amount) recordCelebrated = false;
   const previousRecord = host.snapshot().records[event.exercise];
-  const result = host.rep(event.exercise, event.amount, event.set);
+  const result = host.rep(event.exercise, event.amount, event.set, tempo.add(event.exercise, event.set, t));
   celebrate(event, result, previousRecord);
   advanceWorkout(event, t);
 }
@@ -153,7 +158,10 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
   notice = null;
   const isPlank = event.exercise === 'plank';
   const milestone = event.set % 10 === 0;
-  if (!isPlank || event.set % 5 === 0) hall.rep(`+${formatNumber(result.gain * (isPlank ? 5 : 1))}`, milestone);
+  // Beim Plank fliegt alle fünf Sekunden eine volle Batterie ins Projekt.
+  const parts = result.parts * (isPlank ? 5 / event.amount : 1);
+  const { name } = MATERIAL_TEXT[machineOf(event.exercise)];
+  if (!isPlank || event.set % 5 === 0) hall.rep(event.exercise, `+${formatNumber(parts)} ${name}`, milestone);
   countView.classList.remove('bump');
   void countView.offsetWidth; // startet die Animation neu
   countView.classList.add('bump');
@@ -171,13 +179,22 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
   }
   if (result.goalReached) {
     loud = 'goal';
-    banners.push({ title: 'Tagesziel geschafft!', text: 'Morgen laufen deine Maschinen schneller' });
+    banners.push({ title: 'Tagesziel geschafft!', text: 'Morgen ist Ruhetag. Den hast du dir verdient' });
   }
-  if (result.starEarned) banners.push({ title: 'Wochenziel geschafft!', text: 'Ein Stern für dauerhaft mehr Produktion' });
-  for (const id of result.unlocked) {
+  if (result.starEarned) banners.push({ title: 'Wochenziel geschafft!', text: 'Ein Stern: dauerhaft mehr aus jeder Wiederholung' });
+  if (result.rebuilt) {
     loud = 'unlock';
-    banners.unshift({ title: `${UPGRADE_TEXT[id].name} freigeschaltet!`, text: 'Die neue Maschine wartet in der Fabrik auf dich' });
-    voice.say(`${UPGRADE_TEXT[id].name} freigeschaltet!`);
+    const machine = host!.snapshot().machines.find((m) => m.id === result.rebuilt)!;
+    const title = `${machineName(machine.id, machine.tier)}!`;
+    banners.unshift({ title, text: `Umgebaut: ab jetzt ${Math.round((CONFIG.game.tierFactor - 1) * 100)} % mehr pro Wiederholung` });
+    voice.say(`Umgebaut zur neuen Maschine: ${machineName(machine.id, machine.tier)}`);
+  }
+  if (result.projectDone !== null) {
+    loud = 'unlock';
+    const name = projectName(result.projectDone);
+    hall.projectDone(result.projectDone);
+    banners.unshift({ title: `${name} fertig!`, text: `Als Nächstes: ${projectName(result.projectDone + 1)}` });
+    voice.say(`${name} fertig!`);
   }
   if (loud) {
     hall.confetti();
@@ -232,7 +249,7 @@ function renderHud(now: number): void {
   } else {
     setText(countView, String(lastSet));
     setText(el('exercise'), lastSet > 0 ? exerciseName(current) + (current === 'plank' ? '' : ' am Stück') : '');
-    setText(el('target'), lastSet > 0 ? nextUnlockText(s, current, lastSet) : '');
+    setText(el('target'), lastSet > 0 ? nextGoalText(s, current, lastSet) : '');
   }
   countView.classList.toggle('long', countView.textContent!.length > 3);
   // Zum Einrichten ist das Kamerabild groß, danach gehört der Platz der Fabrik.
@@ -285,16 +302,15 @@ function drawScene(now: number): void {
   const view = prepare(sceneCanvas);
   if (!view) return;
   const s = host.snapshot();
+  const { exercise, drive } = tracker.live;
   hall.draw(view.ctx, view.w, view.h, dt, s, {
+    exercise,
+    drive,
+    momentum: tempo.current(now),
+    set: tracker.sets.current(exercise, now),
+    figure: worker.figure,
+    strength: strengthOf(s),
     hour: new Date().getHours(),
-    progress: tracker.calibration.done ? tracker.progress : null,
-    figure: (floorY, size) => {
-      const figure = worker.figure;
-      if (!figure) return;
-      // Rechts steht der Kraftkolben.
-      const fit = fitWorker(figure, size, 6, view.w * 0.84);
-      drawWorker(view.ctx, figure, fit.x, floorY, fit.size, strengthOf(s));
-    },
   });
   renderBanner(now);
 }
@@ -328,6 +344,7 @@ function onVideoFrame(_now: number, metadata: VideoFrameCallbackMetadata): void 
 
 function resetCounts(): void {
   tracker.reset();
+  tempo.reset();
   worker.reset();
   hall.reset();
   problemSince = null;

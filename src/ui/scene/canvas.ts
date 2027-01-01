@@ -1,3 +1,5 @@
+import type { MachineId } from '../../game/state';
+
 /** Passt die Auflösung an die angezeigte Größe an und liefert einen Kontext in CSS-Pixeln. */
 export function prepare(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; w: number; h: number } | null {
   const w = canvas.clientWidth;
@@ -79,8 +81,19 @@ export const COLOR = {
   crateDark: '#8a5d36',
 } as const;
 
-/** Farbe je Ausbaustufe (alle 25 Stufen): Stahl, Kupfer, Gold, Türkis, Violett. */
+/** Farbe je Umbau: Stahl, Kupfer, Gold, Türkis, Violett. */
 const TIERS = ['#93a1b1', '#d98a55', '#f2c14b', '#4fc7c0', '#a78bf0'];
-export const tierColor = (level: number): string => TIERS[Math.min(TIERS.length - 1, Math.floor(level / 25))]!;
-/** Anzahl sichtbarer Geräte. */
-export const unitCount = (level: number): number => (level === 0 ? 0 : Math.min(5, 1 + Math.floor(level / 5)));
+export const tierColor = (tier: number): string => TIERS[Math.min(TIERS.length - 1, tier)]!;
+
+export function polygon(ctx: Ctx, points: ReadonlyArray<readonly [number, number]>, color: string): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** Farbe je Werkstoff, überall gleich: Bleche, Stahl, Träger, Strom. */
+export const MATERIAL_COLOR: Record<MachineId, string> = {
+  squat: '#5aa2f5', jumpingJack: '#ff8a4c', pushup: '#ffb224', plank: '#6ff0c2',
+};

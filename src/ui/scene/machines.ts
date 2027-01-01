@@ -1,170 +1,165 @@
 import type { MachineId } from '../../game/state';
-import { COLOR, box, disc, gear, line, tierColor, unitCount } from './canvas';
+import { COLOR, MATERIAL_COLOR, box, disc, gear, line, polygon, tierColor } from './canvas';
 import type { Ctx } from './canvas';
 
-/**
- * Zeichnet ein Gerät. Ursprung ist die Mitte am Boden, die Höhe beträgt etwa 1 Einheit (u Pixel).
- * phase läuft mit der Geschwindigkeit der Fabrik weiter.
- */
-type Draw = (ctx: Ctx, u: number, phase: number, tier: string) => void;
+/** Was eine Maschine gerade tut. Alles davon kommt aus der Bewegung des Spielers. */
+export interface Motion {
+  /** Stellung der Übung: 0 = Ausgangslage, 1 = tief bzw. offen genug. */
+  drive: number;
+  /** Schwung, 0 bis 1. */
+  momentum: number;
+  /** Drehwinkel der Räder. */
+  wheel: number;
+  /** Klingt nach jedem Schlag von 1 auf 0 ab. */
+  strike: number;
+  /** Ladung der Batterie, 0 bis 1. */
+  charge: number;
+  /** Seite, an der beim Liegestütz die Schultern sind: -1 links, 1 rechts. */
+  side: -1 | 1;
+  time: number;
+}
+export const atRest = (): Motion => ({ drive: 0, momentum: 0, wheel: 0, strike: 0, charge: 0, side: 1, time: 0 });
 
-const crank: Draw = (ctx, u, phase, tier) => {
-  const a = phase * 2.4;
-  box(ctx, -u * 0.34, -u * 0.42, u * 0.68, u * 0.42, COLOR.metalDeep, u * 0.05);
-  box(ctx, -u * 0.26, -u * 0.13, u * 0.52, u * 0.05, tier, u * 0.02);
-  gear(ctx, 0, -u * 0.52, u * 0.27, 10, a, tier, COLOR.wallDark);
-  const hx = Math.cos(a) * u * 0.2;
-  const hy = -u * 0.52 + Math.sin(a) * u * 0.2;
-  line(ctx, [[0, -u * 0.52], [hx, hy]], u * 0.06, COLOR.metal);
-  disc(ctx, hx, hy, u * 0.055, COLOR.amber);
-  disc(ctx, u * 0.24, -u * 0.34, u * 0.035, Math.sin(phase * 5) > 0 ? COLOR.energy : COLOR.metalDark);
-};
+type Pt = readonly [number, number];
+const HAMMER_ARM = 42;
+const hammerAngle = (drive: number) => 0.31 - 0.66 * drive;
+const pressHead = (drive: number) => -86 + 34 * drive;
+const bellowsPlate = (drive: number) => -10 - 36 * drive;
 
-const press: Draw = (ctx, u, phase, tier) => {
-  const cycle = (phase * 0.45) % 1;
-  const down = cycle < 0.15 ? cycle / 0.15 : cycle < 0.3 ? 1 : Math.max(0, 1 - (cycle - 0.3) / 0.4);
-  box(ctx, -u * 0.38, -u * 0.92, u * 0.1, u * 0.92, COLOR.metalDark, u * 0.02);
-  box(ctx, u * 0.28, -u * 0.92, u * 0.1, u * 0.92, COLOR.metalDark, u * 0.02);
-  box(ctx, -u * 0.42, -u * 0.95, u * 0.84, u * 0.16, tier, u * 0.04);
-  box(ctx, -u * 0.36, -u * 0.16, u * 0.72, u * 0.16, COLOR.metalDeep, u * 0.03);
-  const y = -u * 0.68 + down * u * 0.34;
-  box(ctx, -u * 0.05, -u * 0.8, u * 0.1, y + u * 0.8, COLOR.metal);
-  box(ctx, -u * 0.24, y, u * 0.48, u * 0.14, tier, u * 0.02);
-  box(ctx, -u * 0.14, -u * 0.2, u * 0.28, u * 0.05, COLOR.amber, u * 0.01);
-  if (cycle > 0.14 && cycle < 0.26) {
-    for (const side of [-1, 1]) for (const k of [0.1, 0.2]) {
-      const d = (cycle - 0.14) * 3;
-      disc(ctx, side * u * (0.16 + d * (0.5 + k)), -u * (0.2 + d * k * 2), u * 0.02, COLOR.amber);
+/** Punkte, an denen der Körper angreift. Einheit: Hundertstel der Maschinenhöhe, Ursprung unten in der Mitte. */
+export function anchors(id: MachineId, m: Motion): Pt[] {
+  switch (id) {
+    case 'squat': return [[-32, pressHead(m.drive) + 6], [32, pressHead(m.drive) + 6]];
+    case 'jumpingJack': return [[-42, bellowsPlate(m.drive) + 4], [42, bellowsPlate(m.drive) + 4]];
+    case 'pushup': {
+      const a = hammerAngle(m.drive);
+      return [[m.side * HAMMER_ARM * Math.cos(a), -62 - HAMMER_ARM * Math.sin(a)]];
     }
-  }
-};
-
-const hammer: Draw = (ctx, u, phase, tier) => {
-  const cycle = (phase * 0.6) % 1;
-  const lift = cycle < 0.65 ? cycle / 0.65 : Math.max(0, 1 - (cycle - 0.65) / 0.12);
-  // Amboss mit glühendem Werkstück
-  box(ctx, -u * 0.3, -u * 0.3, u * 0.42, u * 0.11, COLOR.metal, u * 0.03);
-  box(ctx, -u * 0.18, -u * 0.22, u * 0.18, u * 0.22, COLOR.metalDark);
-  box(ctx, -u * 0.26, -u * 0.06, u * 0.34, u * 0.06, COLOR.metalDark, u * 0.02);
-  box(ctx, -u * 0.22, -u * 0.35, u * 0.24, u * 0.05, COLOR.glow, u * 0.01);
-  box(ctx, u * 0.3, -u * 0.72, u * 0.1, u * 0.72, COLOR.metalDeep, u * 0.02);
-  ctx.save();
-  ctx.translate(u * 0.35, -u * 0.55);
-  ctx.rotate(lift * 0.75 - 0.24);
-  box(ctx, -u * 0.5, -u * 0.035, u * 0.52, u * 0.07, COLOR.crateDark, u * 0.02);
-  box(ctx, -u * 0.58, -u * 0.16, u * 0.18, u * 0.3, tier, u * 0.03);
-  ctx.restore();
-  if (cycle > 0.76 && cycle < 0.92) {
-    const d = (cycle - 0.76) * 4;
-    for (let i = 0; i < 5; i++) {
-      const a = Math.PI * (0.15 + i * 0.175);
-      disc(ctx, -u * 0.1 - Math.cos(a) * d * u * 0.5, -u * 0.36 - Math.sin(a) * d * u * 0.45, u * 0.02, COLOR.amber);
-    }
-  }
-};
-
-const furnace: Draw = (ctx, u, phase, tier) => {
-  ctx.fillStyle = COLOR.metalDeep;
-  ctx.beginPath();
-  ctx.moveTo(-u * 0.38, 0);
-  ctx.lineTo(-u * 0.3, -u * 0.6);
-  ctx.lineTo(-u * 0.14, -u * 0.95);
-  ctx.lineTo(u * 0.14, -u * 0.95);
-  ctx.lineTo(u * 0.3, -u * 0.6);
-  ctx.lineTo(u * 0.38, 0);
-  ctx.fill();
-  box(ctx, -u * 0.33, -u * 0.62, u * 0.66, u * 0.06, tier);
-  box(ctx, -u * 0.18, -u * 0.97, u * 0.36, u * 0.06, tier);
-  const flicker = 0.75 + 0.25 * Math.sin(phase * 7) * Math.sin(phase * 4.3);
-  const light = ctx.createRadialGradient(0, -u * 0.2, 0, 0, -u * 0.2, u * 0.5);
-  light.addColorStop(0, `rgba(255,140,60,${0.55 * flicker})`);
-  light.addColorStop(1, 'rgba(255,140,60,0)');
-  ctx.fillStyle = light;
-  ctx.fillRect(-u * 0.5, -u * 0.7, u, u * 0.7);
-  ctx.fillStyle = COLOR.glow;
-  ctx.beginPath();
-  ctx.arc(0, -u * 0.2, u * 0.16, Math.PI, 0);
-  ctx.lineTo(u * 0.16, -u * 0.05);
-  ctx.lineTo(-u * 0.16, -u * 0.05);
-  ctx.fill();
-  ctx.fillStyle = '#ffd76a';
-  ctx.beginPath();
-  ctx.moveTo(-u * 0.1, -u * 0.05);
-  ctx.quadraticCurveTo(-u * 0.08, -u * 0.2 * flicker, 0, -u * 0.3 * flicker);
-  ctx.quadraticCurveTo(u * 0.08, -u * 0.16 * flicker, u * 0.1, -u * 0.05);
-  ctx.fill();
-};
-
-const turbine: Draw = (ctx, u, phase, tier) => {
-  box(ctx, -u * 0.4, -u * 0.14, u * 0.8, u * 0.14, COLOR.metalDeep, u * 0.03);
-  disc(ctx, 0, -u * 0.52, u * 0.4, tier);
-  disc(ctx, 0, -u * 0.52, u * 0.33, COLOR.wallDark);
-  ctx.save();
-  ctx.translate(0, -u * 0.52);
-  ctx.rotate(phase * 5);
-  ctx.fillStyle = COLOR.metal;
-  for (let i = 0; i < 6; i++) {
-    ctx.rotate(Math.PI / 3);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(u * 0.16, -u * 0.12, u * 0.05, -u * 0.3);
-    ctx.quadraticCurveTo(-u * 0.02, -u * 0.16, 0, 0);
-    ctx.fill();
-  }
-  ctx.restore();
-  disc(ctx, 0, -u * 0.52, u * 0.08, COLOR.energy);
-  if (Math.sin(phase * 3.1) > 0.3) {
-    const j = (k: number) => Math.sin(phase * 17 + k * 9) * u * 0.05;
-    line(ctx, [[-u * 0.3, -u * 0.92 + j(1)], [-u * 0.1, -u * 0.98 + j(2)], [u * 0.08, -u * 0.92 + j(3)], [u * 0.3, -u * 0.97 + j(4)]], u * 0.025, COLOR.energy);
-  }
-};
-
-const UNITS: Record<Exclude<MachineId, 'conveyor'>, Draw> = { crank, press, hammer, furnace, turbine };
-
-function conveyor(ctx: Ctx, w: number, u: number, phase: number, level: number): void {
-  const tier = tierColor(level);
-  const left = w * 0.04;
-  const length = Math.min(w * 0.92, Math.max(u * 1.7, w * (0.32 + 0.12 * unitCount(level))));
-  const y = -u * 0.36;
-  for (let x = left + u * 0.15; x < left + length; x += u * 0.7) box(ctx, x, y, u * 0.08, u * 0.36, COLOR.metalDeep);
-  box(ctx, left, y, length, u * 0.13, tier, u * 0.065);
-  box(ctx, left + u * 0.03, y + u * 0.03, length - u * 0.06, u * 0.07, COLOR.wallDark, u * 0.035);
-  for (let x = left + u * 0.08; x < left + length - u * 0.04; x += u * 0.2) {
-    line(ctx, [[x, y + u * 0.065], [x + Math.cos(phase * 4) * u * 0.025, y + u * 0.065 + Math.sin(phase * 4) * u * 0.025]], u * 0.02, COLOR.metal);
-  }
-  const gap = u * 0.75;
-  for (let x = ((phase * u * 0.5) % gap) + left; x < left + length - u * 0.34; x += gap) {
-    box(ctx, x, y - u * 0.32, u * 0.34, u * 0.32, COLOR.crate, u * 0.02);
-    box(ctx, x, y - u * 0.19, u * 0.34, u * 0.06, COLOR.crateDark);
-    box(ctx, x + u * 0.12, y - u * 0.27, u * 0.1, u * 0.06, COLOR.amber);
+    case 'plank': return [[-34, -3], [-2, -3]];
   }
 }
 
-/** Zeichnet alle Geräte einer Maschinenart nebeneinander. y ist der Boden. */
-export function drawMachines(ctx: Ctx, id: MachineId, level: number, x: number, y: number, w: number, h: number, phase: number): void {
-  const count = unitCount(level);
-  if (count === 0) return;
+/** Hier kommt das fertige Teil heraus. */
+export const outlet = (id: MachineId, m: Motion): Pt =>
+  id === 'pushup' ? [-m.side * 42, -24] : id === 'plank' ? [38, -50] : [0, -24];
+
+/** Zeichnet eine Maschine mit der Höhe h, die bei (x, base) auf dem Boden steht. */
+export function drawMachine(ctx: Ctx, id: MachineId, x: number, base: number, h: number, tier: number, level: number, m: Motion): void {
+  ctx.save();
+  ctx.translate(x, base);
+  ctx.scale(h / 100, h / 100);
+  DRAW[id](ctx, tierColor(tier), tier, m);
+  // Ein Lämpchen je fünf Stufen
+  for (let i = 0; i < Math.min(6, Math.floor(level / 5)); i++) disc(ctx, -12.5 + i * 5, -4.5, 1.6, COLOR.energy);
+  ctx.restore();
+}
+
+const DRAW: Record<MachineId, (ctx: Ctx, color: string, tier: number, m: Motion) => void> = {
+  /** Presse: Der Querbalken fährt mit den Schultern herunter und stanzt. */
+  squat(ctx, color, tier, m) {
+    const head = pressHead(m.drive);
+    for (const x of [-46, 39]) box(ctx, x, -94, 7, 94, COLOR.metalDark, 1);
+    if (tier >= 2) for (const x of [-20, 14]) box(ctx, x, -92, 6, head + 92, COLOR.metalDark, 1);
+    box(ctx, -5, -92, 10, head + 92, COLOR.metal, 1);
+    box(ctx, -50, -100, 100, 11, color, 3);
+    box(ctx, -50, -9, 100, 9, COLOR.metalDeep, 2);
+    box(ctx, -24, -22, 48, 13, COLOR.metalDark, 2);
+    // Blech, beim Stanzen glüht es kurz auf
+    box(ctx, -28, -25, 56, 3, m.strike > 0.15 ? '#ffffff' : MATERIAL_COLOR.squat, 1);
+    box(ctx, -12, head + 6, 24, 20, color, 2);
+    box(ctx, -15, head + 24, 30, 4, COLOR.metal, 1);
+    box(ctx, -38, head, 76, 8, COLOR.metal, 2);
+  },
+
+  /** Ofen: Die Arme drücken links und rechts den Blasebalg zusammen. */
+  jumpingJack(ctx, color, tier, m) {
+    const plate = bellowsPlate(m.drive);
+    for (const side of [-1, 1]) {
+      line(ctx, [[side * 36, -66], [side * 16, -58]], 6, COLOR.metalDark);
+      const folds = 4;
+      const points: Pt[] = [];
+      for (let i = 0; i <= folds * 2; i++) points.push([side * (i % 2 === 0 ? 31 : 27), -60 + ((plate + 60) * i) / (folds * 2)]);
+      for (let i = folds * 2; i >= 0; i--) points.push([side * (i % 2 === 0 ? 53 : 57), -60 + ((plate + 60) * i) / (folds * 2)]);
+      polygon(ctx, points, COLOR.crate);
+      for (let i = 2; i < folds * 2; i += 2) {
+        const y = -60 + ((plate + 60) * i) / (folds * 2);
+        line(ctx, [[side * 31, y], [side * 53, y]], 1.2, COLOR.crateDark);
+      }
+      box(ctx, side * 42 - 14, -66, 28, 6, color, 2);
+      box(ctx, side * 42 - 14, plate, 28, 5, COLOR.metal, 2);
+    }
+    const heat = Math.min(1, 0.2 + 0.65 * m.momentum + 0.3 * m.strike);
+    box(ctx, -9, -98, 18, 34, COLOR.metalDark, 2);
+    box(ctx, -12, -100, 24, 5, color, 2);
+    box(ctx, -24, -70, 48, 70, COLOR.metalDeep, 7);
+    for (let i = 0; i <= Math.min(2, tier); i++) box(ctx, -25, -66 + i * 9, 50, 4, color, 1);
+    box(ctx, -15, -38, 30, 29, '#170f0c', 9);
+    const flame = (width: number, height: number, c: string, speed: number) => {
+      const sway = Math.sin(m.time * speed) * 2;
+      polygon(ctx, [[-width, -11], [-width * 0.6, -11 - height * 0.55], [-width * 0.2 + sway, -11 - height * 0.4], [sway, -11 - height],
+        [width * 0.35 + sway, -11 - height * 0.5], [width * 0.7, -11 - height * 0.7], [width, -11]], c);
+    };
+    flame(12, 24 * heat, COLOR.glow, 11);
+    flame(7, 15 * heat, COLOR.amber, 15);
+    ctx.globalAlpha = heat * 0.5;
+    disc(ctx, 0, -102, 3 + heat * 4, COLOR.glow);
+    ctx.globalAlpha = 1;
+  },
+
+  /** Schmiedehammer: Runter hebt den Hammer, Hochdrücken lässt ihn schlagen. */
+  pushup(ctx, color, tier, m) {
+    const a = hammerAngle(m.drive);
+    const out = -m.side;
+    const hx = out * HAMMER_ARM * Math.cos(a);
+    const hy = -62 + HAMMER_ARM * Math.sin(a);
+    box(ctx, -52, -7, 104, 7, COLOR.metalDeep, 2);
+    polygon(ctx, [[-13, -7], [13, -7], [5, -66], [-5, -66]], COLOR.metalDark);
+    if (tier >= 2) box(ctx, out * 20 - 4, -46, 8, 40, COLOR.metal, 2);
+    // Amboss mit glühendem Träger
+    polygon(ctx, [[out * 42 - 9, -7], [out * 42 + 9, -7], [out * 42 + 14, -19], [out * 42 - 14, -19]], COLOR.metal);
+    box(ctx, out * 42 - 15, -23, 30, 4, m.strike > 0.1 ? '#fff2c9' : COLOR.glow, 1);
+    line(ctx, [[hx, hy], [-hx, -62 - HAMMER_ARM * Math.sin(a)]], 8, color);
+    disc(ctx, 0, -62, 7, COLOR.metal);
+    disc(ctx, 0, -62, 3, COLOR.metalDeep);
+    box(ctx, hx - 3, hy, 6, 10, COLOR.metalDark);
+    box(ctx, hx - 12, hy + 6, 24, 20, color, 3);
+    box(ctx, hx - 12, hy + 22, 24, 4, COLOR.metal, 1);
+  },
+
+  /** Generator: Solange du hältst, dreht er sich und lädt die Batterie. */
+  plank(ctx, color, tier, m) {
+    box(ctx, -52, -7, 104, 7, COLOR.metalDeep, 2);
+    box(ctx, -40, -18, 44, 12, COLOR.metalDark, 2);
+    disc(ctx, -18, -44, 33, color);
+    disc(ctx, -18, -44, 27, COLOR.wallDark);
+    gear(ctx, -18, -44, 20, 8 + tier * 2, m.wheel, m.drive > 0.9 ? COLOR.energy : COLOR.metal, COLOR.wallDark);
+    line(ctx, [[14, -44], [27, -44]], 4, COLOR.metalDark);
+    box(ctx, 33, -74, 10, 6, COLOR.metal, 1);
+    box(ctx, 25, -69, 26, 62, COLOR.metalDeep, 4);
+    box(ctx, 28, -66, 20, 56, '#0f1318', 2);
+    const fill = 56 * m.charge;
+    box(ctx, 28, -10 - fill, 20, fill, COLOR.energy, 2);
+    polygon(ctx, [[40, -52], [32, -36], [37, -36], [35, -24], [44, -41], [39, -41]], m.charge > 0.6 ? '#1d6b52' : COLOR.metal);
+  },
+};
+
+/** Werkstoff als kleines Teil, das ins Bauprojekt fliegt. */
+export function drawPart(ctx: Ctx, id: MachineId, x: number, y: number, size: number, angle: number): void {
   ctx.save();
   ctx.translate(x, y);
-  if (id === 'conveyor') conveyor(ctx, w, h, phase, level);
-  else {
-    const spacing = Math.min(w / count, h * 1.02);
-    const scale = Math.min(h, spacing / 0.92);
-    for (let i = 0; i < count; i++) {
-      ctx.save();
-      ctx.translate(spacing * (i + 0.5), 0);
-      UNITS[id](ctx, scale, phase + i * 0.37, tierColor(level));
-      ctx.restore();
-    }
-  }
-  ctx.restore();
-}
-
-/** Blaupause für eine noch gesperrte Maschine. */
-export function drawBlueprint(ctx: Ctx, id: MachineId, x: number, y: number, w: number, h: number): void {
-  ctx.save();
-  ctx.globalAlpha = 0.28;
-  ctx.filter = 'grayscale(1)';
-  drawMachines(ctx, id, 1, x, y, w, h, 0.3);
+  ctx.rotate(id === 'plank' ? 0 : angle);
+  ctx.scale(size / 10, size / 10);
+  const color = MATERIAL_COLOR[id];
+  if (id === 'squat') {
+    box(ctx, -6, -4, 12, 8, color, 1);
+    for (const dx of [-4, 4]) for (const dy of [-2.2, 2.2]) disc(ctx, dx, dy, 0.8, COLOR.wallDark);
+  } else if (id === 'jumpingJack') {
+    polygon(ctx, [[-6, 3.5], [6, 3.5], [4, -3.5], [-4, -3.5]], color);
+    box(ctx, -3.5, -3.5, 7, 2, '#ffd9a8', 0.5);
+  } else if (id === 'pushup') {
+    box(ctx, -7, -4.5, 14, 2.6, color);
+    box(ctx, -7, 1.9, 14, 2.6, color);
+    box(ctx, -5.5, -2, 11, 4, COLOR.amberDark);
+  } else polygon(ctx, [[1, -8], [-5, 1], [-1, 1], [-2, 8], [5, -2], [1, -2]], color);
   ctx.restore();
 }

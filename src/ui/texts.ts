@@ -1,8 +1,9 @@
 import type { CalibrationIssue } from '../counter/calibration';
 import { EXERCISE_IDS } from '../counter/types';
 import type { CounterStatus, ExerciseId, RejectReason, TrackingProblem } from '../counter/types';
-import type { UpgradeId } from '../game/state';
-import { CONFIG } from '../config';
+import { projectAt } from '../game/game';
+import type { NextTier } from '../game/game';
+import type { MachineId, ProjectId } from '../game/state';
 
 export const CALIBRATION_TEXT: Record<CalibrationIssue, string> = {
   'no-person': 'Stell dich ins Bild',
@@ -48,23 +49,21 @@ export const exerciseName = (exercise: ExerciseId): string => NAMES[exercise][1]
 export const countText = (counts: Record<ExerciseId, number>): string =>
   EXERCISE_IDS.filter((id) => counts[id] > 0).map((id) => amountText(id, counts[id])).join(', ');
 
-export const gateText = (gate: { exercises: readonly ExerciseId[]; set: number }): string => {
-  const [first] = gate.exercises;
-  // Zählen beide Varianten, reicht der kurze Name.
-  const exercise = gate.exercises.includes('pushup') ? 'pushup' : first!;
-  const also = gate.exercises.includes('kneePushup') ? ' (auch Knie)' : '';
-  return `${amountText(exercise, gate.set)} am Stück${also}`;
+/** Was jede Maschine herstellt und wie sie nach jedem Umbau heißt. */
+export const MATERIAL_TEXT: Record<MachineId, { name: string; per: string; machines: readonly string[] }> = {
+  squat: { name: 'Bleche', per: 'Kniebeuge', machines: ['Handpresse', 'Stanzpresse', 'Hydraulikpresse', 'Pressenstraße', 'Titanpresse'] },
+  jumpingJack: { name: 'Stahl', per: 'Hampelmann', machines: ['Blasebalg', 'Schmelzofen', 'Hochofen', 'Stahlwerk', 'Sonnenofen'] },
+  pushup: { name: 'Träger', per: 'Liegestütz', machines: ['Hammer', 'Schmiedehammer', 'Dampfhammer', 'Hydraulikhammer', 'Titanhammer'] },
+  plank: { name: 'Strom', per: 'Sekunde Plank', machines: ['Kurbelgenerator', 'Dynamo', 'Turbine', 'Kraftwerk', 'Fusionsreaktor'] },
 };
+export const machineName = (id: MachineId, tier: number): string => MATERIAL_TEXT[id].machines[tier]!;
+export const tierText = (id: MachineId, next: NextTier): string =>
+  `${amountText(id, next.set)} am Stück${next.knees ? ' (auch Knie)' : ''}`;
 
-const u = CONFIG.game.upgrades;
-const rate = (n: number) => `+${n.toLocaleString('de-DE')} Energie/s`;
-export const UPGRADE_TEXT: Record<UpgradeId, { name: string; effect: string }> = {
-  crank: { name: 'Kurbelgenerator', effect: rate(u.crank.perSecond) },
-  conveyor: { name: 'Förderband', effect: rate(u.conveyor.perSecond) },
-  press: { name: 'Stanzpresse', effect: rate(u.press.perSecond) },
-  hammer: { name: 'Schmiedehammer', effect: rate(u.hammer.perSecond) },
-  furnace: { name: 'Hochofen', effect: rate(u.furnace.perSecond) },
-  turbine: { name: 'Turbine', effect: rate(u.turbine.perSecond) },
-  gears: { name: 'Getriebe', effect: `+${u.gears.repBonus * 100} % Energie pro Wiederholung` },
-  storage: { name: 'Lager', effect: `${u.storage.hours} Stunde länger Produktion ohne dich` },
+const PROJECT_TEXT: Record<ProjectId, string> = {
+  tractor: 'Traktor', locomotive: 'Lokomotive', crane: 'Kran', ship: 'Frachtschiff', plane: 'Flugzeug', rocket: 'Rakete',
 };
+export function projectName(index: number): string {
+  const { id, round } = projectAt(index);
+  return PROJECT_TEXT[id] + (round > 0 ? ` ${round + 1}` : '');
+}

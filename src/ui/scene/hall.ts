@@ -1,8 +1,18 @@
+import { LM } from '../../pose/types';
+import { CONFIG } from '../../config';
+import type { ExerciseId } from '../../counter/types';
+import { projectAt, tempoFactor } from '../../game/game';
 import type { GameSnapshot } from '../../game/game';
-import type { MachineId } from '../../game/state';
-import { COLOR, box, disc, gear, line } from './canvas';
+import { MACHINE_IDS, machineOf, noMaterials } from '../../game/state';
+import type { MachineId, Materials } from '../../game/state';
+import { MATERIAL_TEXT } from '../texts';
+import { COLOR, MATERIAL_COLOR, box, disc, gear, line, tierColor } from './canvas';
 import type { Ctx } from './canvas';
-import { drawMachines } from './machines';
+import { anchors, atRest, drawMachine, drawPart, outlet } from './machines';
+import type { Motion } from './machines';
+import { complete, drawProject } from './projects';
+import { drawWorker, fitWorker } from './worker';
+import type { Figure } from './worker';
 
 /** Rückwand mit Fenstern. Der Himmel folgt der echten Tageszeit. */
 export function drawWall(ctx: Ctx, w: number, h: number, hour: number, windowArea = h): void {
@@ -23,37 +33,67 @@ export function drawWall(ctx: Ctx, w: number, h: number, hour: number, windowAre
   }
 }
 
-/** Die höchsten gebauten Maschinen, höchstens `max`. */
-export const topMachines = (s: GameSnapshot, max: number): Array<{ id: MachineId; level: number }> =>
-  s.upgrades
-    .filter((u): u is typeof u & { id: MachineId } => u.output !== null && u.level > 0)
-    .slice(-max)
-    .map(({ id, level }) => ({ id, level }));
+/** Verbaute Anteile je Werkstoff, 0 bis 1. */
+export function projectProgress(s: GameSnapshot): Materials {
+  const progress = noMaterials();
+  for (const id of MACHINE_IDS) progress[id] = Math.min(1, s.project.built[id] / s.project.needs[id]);
+  return progress;
+}
+
+/** Was der Spieler in diesem Moment tut. */
+export interface Live {
+  exercise: ExerciseId;
+  drive: number;
+  momentum: number;
+  /** Länge der laufenden Serie, beim Plank in Sekunden. */
+  set: number;
+  figure: Figure | null;
+  strength: number;
+  hour: number;
+}
 
 interface Spark { x: number; y: number; vx: number; vy: number; age: number; life: number; size: number; color: string; gravity: number }
 interface Float { text: string; age: number; big: boolean }
+interface Flying { id: MachineId; from: readonly [number, number]; age: number; spin: number }
 
 const CONFETTI = ['#ffb224', '#6ff0c2', '#5aa2f5', '#ff7a8a', '#f4f5f7'];
+const FLIGHT_S = 0.6;
+const SHOW_DONE_S = 3.2;
+const LEAVE_S = 1.4;
+const FONT = 'system-ui, Roboto, sans-serif';
 
-/** Bewegte Trainingshalle: Schwungrad, Energieleitung, Maschinen und Effekte. Die Figur kommt von außen dazu. */
+/** Trainingshalle: Der Körper treibt die Maschine an, ihre Teile fliegen ins Bauprojekt. */
 export class Hall {
-  private phase = 0;
-  private wheel = 0;
-  /** Zusätzlicher Schwung nach Wiederholungen. */
-  private power = 0;
-  private pulses: number[] = [];
+  private readonly motion: Motion = atRest();
+  private machine: MachineId | null = null;
+  /** Einfahrt einer neuen Maschine, 0 bis 1. */
+  private arrival = 1;
+  private pressed = false;
   private sparks: Spark[] = [];
   private floats: Float[] = [];
-  private flash = 0;
+  private flying: Flying[] = [];
+  private shown: Materials | null = null;
+  /** Fertiges Projekt, das noch gezeigt wird und dann losfährt. */
+  private done: { index: number; age: number } | null = null;
+  private landed = 0;
   private size = { w: 0, h: 0 };
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  rep(text: string, strong: boolean): void {
-    this.power = Math.min(6, this.power + (strong ? 3 : 1.6));
-    this.pulses.push(0);
-    this.flash = 1;
+  /** onStamp meldet den Moment, in dem die Presse unten aufsetzt. */
+  constructor(private readonly onStamp: () => void) {}
+
+  rep(exercise: ExerciseId, text: string, strong: boolean): void {
+    const id = machineOf(exercise);
     this.floats.push({ text, age: 0, big: strong });
-    this.burst(strong ? 26 : 12, this.size.w / 2, this.size.h * 0.66, [COLOR.energy, COLOR.amber], 260, 0.7);
+    if (id !== 'squat') this.motion.strike = 1;
+    const from = this.toScreen(outlet(id, this.motion));
+    this.flying.push({ id, from, age: 0, spin: Math.random() * 3 - 1.5 });
+    if (id !== 'plank') this.burst(strong ? 26 : 12, from[0], from[1], [MATERIAL_COLOR[id], '#fff2c9'], 240, 0.6);
+  }
+
+  projectDone(index: number): void {
+    this.done = { index, age: 0 };
+    this.confetti();
   }
 
   confetti(): void {
@@ -61,71 +101,207 @@ export class Hall {
   }
 
   reset(): void {
-    this.power = this.flash = 0;
-    this.pulses = [];
+    Object.assign(this.motion, atRest());
+    this.machine = this.shown = this.done = null;
     this.sparks = [];
     this.floats = [];
+    this.flying = [];
   }
 
-  draw(
-    ctx: Ctx, w: number, h: number, dt: number, s: GameSnapshot,
-    options: { progress: number | null; figure: (floorY: number, size: number) => void; hour: number },
-  ): void {
+  private get layout() {
+    const { w, h } = this.size;
+    const machine = Math.min(h * 0.23, w * 0.42);
+    return { shelf: h * 0.52, floor: h * 0.92, centre: w * 0.36, machine };
+  }
+
+  private toScreen([x, y]: readonly [number, number]): readonly [number, number] {
+    const { shelf, centre, machine } = this.layout;
+    return [centre + (x * machine) / 100, shelf + (y * machine) / 100];
+  }
+
+  draw(ctx: Ctx, w: number, h: number, dt: number, s: GameSnapshot, live: Live): void {
     this.size = { w, h };
-    this.power *= Math.exp(-dt / 1.6);
-    this.phase += dt * (s.boosted ? 1.5 : 1) * (1 + this.power * 0.5);
-    this.wheel += dt * (0.25 + this.power * 1.5);
-    this.flash *= Math.exp(-dt / 0.16);
+    const { shelf, floor, centre, machine } = this.layout;
+    const id = machineOf(live.exercise);
+    this.move(id, live, dt);
+    const m = this.motion;
 
-    const shelf = h * 0.45;
-    const floor = h * 0.9;
-    drawWall(ctx, w, h, options.hour, h * 0.75);
-
-    // Maschinengalerie
-    const machines = topMachines(s, 3);
-    machines.forEach((m, i) => {
-      const width = w / machines.length;
-      drawMachines(ctx, m.id, m.level, width * i + width * 0.06, shelf, width * 0.88, h * 0.15, this.phase);
-    });
-    box(ctx, 0, shelf, w, h * 0.014, COLOR.slab);
-
-    // Schwungrad und Leitung nach oben
-    const radius = Math.min(h * 0.19, w * 0.36);
-    const wy = floor - radius * 1.12;
-    box(ctx, w / 2 - radius * 0.07, shelf, radius * 0.14, wy - shelf, COLOR.metalDeep);
-    gear(ctx, w / 2, wy, radius, 16, this.wheel, '#35404d', COLOR.wallDark);
-    this.pulses = this.pulses.map((p) => p + dt / 0.45).filter((p) => p < 1);
-    for (const p of this.pulses) {
-      const y = wy - radius - (wy - radius - shelf) * p;
-      const x = w / 2;
-      line(ctx, [[x, y], [x, y + 16]], radius * 0.09, COLOR.energy);
-    }
-
+    drawWall(ctx, w, h, live.hour, h * 0.75);
     box(ctx, 0, floor, w, h - floor, COLOR.slab);
     box(ctx, 0, floor, w, h * 0.008, COLOR.metalDark);
-    if (this.flash > 0.02) {
-      const light = ctx.createRadialGradient(w / 2, wy, 0, w / 2, wy, radius * 1.8);
-      light.addColorStop(0, `rgba(111,240,194,${0.45 * this.flash})`);
-      light.addColorStop(1, 'rgba(111,240,194,0)');
-      ctx.fillStyle = light;
-      ctx.fillRect(0, shelf, w, floor - shelf);
-    }
 
-    options.figure(floor + h * 0.02, h * 0.38);
-    if (options.progress !== null) this.drawPiston(ctx, w - w * 0.1, floor, h * 0.34, options.progress);
+    // Die Figur zuerst einpassen, damit die Gestänge genau an Schultern und Händen sitzen.
+    const figureSize = h * 0.34;
+    const fit = live.figure && fitWorker(live.figure, figureSize, 4, w * 0.74);
+    const body = (landmark: number): [number, number] => {
+      const [x, y] = live.figure!.at(landmark);
+      return [fit!.x + x * fit!.size, floor + h * 0.02 - y * fit!.size];
+    };
+    const middle = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (fit && id === 'pushup') m.side = middle(body(LM.leftShoulder), body(LM.rightShoulder))[0] < centre ? -1 : 1;
+
+    const slide = (1 - this.arrival) ** 2 * -w * 0.7;
+    const state = s.machines.find((x) => x.id === id)!;
+    box(ctx, 0, shelf, w, h * 0.014, COLOR.slab);
+    drawMachine(ctx, id, centre + slide, shelf, machine, state.tier, state.level, m);
+    this.drawProjectArea(ctx, s, id, dt);
+    this.drawFlywheel(ctx, live, tierColor(state.tier));
+
+    if (fit) {
+      if (this.arrival > 0.95) this.drawLinks(ctx, id, body, middle, fit.size);
+      drawWorker(ctx, live.figure!, fit.x, floor + h * 0.02, fit.size, live.strength);
+      if (id === 'squat') {
+        // Joch auf den Schultern
+        const [x, y] = middle(body(LM.leftShoulder), body(LM.rightShoulder));
+        const half = (machine * 32) / 100;
+        line(ctx, [[x - half, y - 4], [x + half, y - 4]], Math.max(5, fit.size * 0.03), COLOR.metal);
+      }
+    }
     this.drawEffects(ctx, w, h, dt);
   }
 
-  /** Füllt sich mit der Bewegung. Voll heißt: tief oder hoch genug. */
-  private drawPiston(ctx: Ctx, x: number, floor: number, height: number, progress: number): void {
-    const width = Math.max(18, height * 0.1);
-    const top = floor - height;
-    const full = progress >= 1;
-    box(ctx, x - width / 2 - 4, top - 4, width + 8, height + 4, COLOR.metalDeep, 6);
-    box(ctx, x - width / 2, top, width, height, COLOR.wallDark, 4);
-    const fill = height * progress;
-    box(ctx, x - width / 2, floor - fill, width, fill, full ? COLOR.energy : COLOR.amber, 4);
-    disc(ctx, x, top - width * 0.75, width * 0.42, full ? COLOR.energy : COLOR.metalDark);
+  private move(id: MachineId, live: Live, dt: number): void {
+    const m = this.motion;
+    if (this.machine !== id) {
+      this.arrival = this.machine === null || this.calm ? 1 : 0;
+      this.machine = id;
+      this.pressed = false;
+      m.strike = m.drive = 0;
+    }
+    this.arrival = Math.min(1, this.arrival + dt / 0.35);
+    m.time += dt;
+    m.drive += (live.drive - m.drive) * (1 - Math.exp(-dt / 0.03));
+    m.momentum += (live.momentum - m.momentum) * (1 - Math.exp(-dt / 0.25));
+    m.strike *= Math.exp(-dt / 0.16);
+    const holding = id === 'plank' && live.drive >= 1 ? 2.5 : 0;
+    m.wheel += dt * (m.momentum * 7 + holding);
+    m.charge = id === 'plank' && live.set > 0 && live.drive >= 1 ? ((live.set - 1) % 5 + 1) / 5 : 0;
+    // Unten angekommen: Die Presse stanzt genau dann, wenn die Kniebeuge tief genug ist.
+    if (id === 'squat') {
+      if (!this.pressed && live.drive >= 1) {
+        this.pressed = true;
+        m.strike = 1;
+        const [x, y] = this.toScreen([0, -24]);
+        this.burst(8, x, y, ['#fff2c9', MATERIAL_COLOR.squat], 180, 0.4);
+        this.onStamp();
+      } else if (live.drive < 0.5) this.pressed = false;
+    }
+    if (this.done) {
+      this.done.age += dt;
+      if (this.done.age > SHOW_DONE_S + LEAVE_S) this.done = null;
+    }
+  }
+
+  /** Sichtbare Verbindung zwischen Körper und Maschine. */
+  private drawLinks(
+    ctx: Ctx, id: MachineId, body: (landmark: number) => [number, number],
+    middle: (a: [number, number], b: [number, number]) => [number, number], size: number,
+  ): void {
+    const points = anchors(id, this.motion).map((p) => this.toScreen(p));
+    const shoulders = middle(body(LM.leftShoulder), body(LM.rightShoulder));
+    const width = Math.max(4, size * 0.02);
+    const link = (from: readonly [number, number], to: readonly [number, number], color: string, thick = width) => {
+      line(ctx, [from, to], thick, color);
+      disc(ctx, from[0], from[1], thick * 0.9, COLOR.metal);
+      disc(ctx, to[0], to[1], thick * 0.9, COLOR.metal);
+    };
+    if (id === 'squat') {
+      const half = (this.layout.machine * 32) / 100;
+      link(points[0]!, [shoulders[0] - half, shoulders[1] - 4], COLOR.metal);
+      link(points[1]!, [shoulders[0] + half, shoulders[1] - 4], COLOR.metal);
+    } else if (id === 'jumpingJack') {
+      const wrists = [body(LM.leftWrist), body(LM.rightWrist)].sort((a, b) => a[0] - b[0]);
+      points.forEach((p, i) => link(p, wrists[i]!, COLOR.metal));
+    } else if (id === 'pushup') link(points[0]!, shoulders, COLOR.amber);
+    else {
+      const hips = middle(body(LM.leftHip), body(LM.rightHip));
+      const active = this.motion.drive > 0.95;
+      // Nach der Seite sortiert, damit sich die Kabel nicht kreuzen.
+      [shoulders, hips].sort((a, b) => a[0] - b[0]).forEach((from, i) => {
+        const to = points[i]!;
+        link(from, to, active ? '#3fae8b' : COLOR.metalDark);
+        if (!active) return;
+        for (let n = 0; n < 2; n++) {
+          const k = (this.motion.time * 1.4 + n / 2) % 1;
+          disc(ctx, from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k, width * 1.1, COLOR.energy);
+        }
+      });
+    }
+  }
+
+  private drawProjectArea(ctx: Ctx, s: GameSnapshot, active: MachineId, dt: number): void {
+    const { w, h } = this.size;
+    const { shelf, machine } = this.layout;
+    const width = Math.min(w * 0.38, (machine * 0.95) / 0.6);
+    const x = w * 0.985 - width;
+    const target = projectProgress(s);
+    this.shown ??= { ...target };
+    for (const id of MACHINE_IDS) {
+      // Nach einem fertigen Projekt beginnt das nächste wieder leer.
+      if (target[id] < this.shown[id]) this.shown[id] = target[id];
+      this.shown[id] += (target[id] - this.shown[id]) * (1 - Math.exp(-dt / 0.3));
+    }
+    this.landed *= Math.exp(-dt / 0.12);
+    if (this.done) {
+      const { id } = projectAt(this.done.index);
+      const k = Math.max(0, (this.done.age - SHOW_DONE_S) / LEAVE_S) ** 2;
+      const up = id === 'rocket' || id === 'plane';
+      drawProject(ctx, id, x + (id === 'rocket' ? 0 : k * w * 0.6), shelf - (up ? k * h * 0.7 : 0), width, complete);
+    } else drawProject(ctx, projectAt(s.project.index).id, x, shelf - this.landed * 3, width, this.shown);
+
+    // Füllstand der vier Werkstoffe unter dem Projekt
+    const row = Math.min(h * 0.03, 22);
+    const left = w * 0.68;
+    const size = Math.round(row * 0.62);
+    MACHINE_IDS.forEach((id, i) => {
+      const y = shelf + h * 0.03 + i * row;
+      const on = id === active;
+      ctx.globalAlpha = on ? 1 : 0.6;
+      ctx.font = `${on ? 800 : 600} ${size}px ${FONT}`;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#f4f5f7';
+      ctx.fillText(MATERIAL_TEXT[id].name, left, y + row * 0.62);
+      const bar = left + size * 4.1;
+      box(ctx, bar, y + row * 0.18, w * 0.97 - bar, row * 0.5, '#0f1318', row * 0.25);
+      const filled = (w * 0.97 - bar) * (this.done ? 1 : this.shown![id]);
+      if (filled > 1) box(ctx, bar, y + row * 0.18, filled, row * 0.5, MATERIAL_COLOR[id], row * 0.25);
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  /** Das Schwungrad zeigt den Rhythmus: je schneller, desto mehr bringt jede Wiederholung. */
+  private drawFlywheel(ctx: Ctx, live: Live, color: string): void {
+    const { w, h } = this.size;
+    const { floor } = this.layout;
+    const r = Math.min(w * 0.085, h * 0.055);
+    const x = w * 0.86;
+    const y = floor - r * 1.3;
+    const k = this.motion.momentum;
+    gear(ctx, x, y, r, 12, this.motion.wheel, k > 0.05 ? color : COLOR.metalDeep, COLOR.wallDark);
+    ctx.lineCap = 'round';
+    for (const [share, tone] of [[1, COLOR.wallDark], [k, k >= CONFIG.tempo.fullSteam ? COLOR.energy : COLOR.amber]] as const) {
+      if (share < 0.02) continue;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 1.38, Math.PI * 0.8, Math.PI * (0.8 + 1.4 * share));
+      ctx.lineWidth = r * 0.2;
+      ctx.strokeStyle = tone;
+      ctx.stroke();
+    }
+    const full = live.momentum >= CONFIG.tempo.fullSteam;
+    const factor = `× ${tempoFactor(k).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+    this.label(ctx, factor, x, y - r * 1.85, Math.min(w * 0.075, h * 0.045), full ? COLOR.energy : '#f4f5f7');
+    this.label(ctx, full ? 'Volldampf!' : 'Schwung', x, y - r * 1.85 - Math.min(w * 0.075, h * 0.045), Math.min(w * 0.04, h * 0.024), full ? COLOR.energy : '#c6cfda');
+  }
+
+  private label(ctx: Ctx, text: string, x: number, y: number, size: number, color: string): void {
+    ctx.font = `800 ${Math.round(size)}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(3, size * 0.16);
+    ctx.strokeStyle = COLOR.wallDark;
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
   }
 
   private burst(count: number, x: number, y: number, colors: readonly string[], speed: number, life: number): void {
@@ -142,6 +318,18 @@ export class Hall {
   }
 
   private drawEffects(ctx: Ctx, w: number, h: number, dt: number): void {
+    const { shelf, machine } = this.layout;
+    this.flying = this.flying.filter((f) => {
+      f.age += dt;
+      if (f.age >= FLIGHT_S) this.landed = 1;
+      return f.age < FLIGHT_S;
+    });
+    for (const f of this.flying) {
+      const k = f.age / FLIGHT_S;
+      const x = f.from[0] + (w * 0.8 - f.from[0]) * k;
+      const y = f.from[1] + (shelf - machine * 0.3 - f.from[1]) * k - Math.sin(k * Math.PI) * h * 0.1;
+      drawPart(ctx, f.id, x, y, Math.min(w, h) * 0.05, f.spin * k * 3);
+    }
     this.sparks = this.sparks.filter((p) => (p.age += dt) < p.life);
     for (const p of this.sparks) {
       p.vy += p.gravity * dt;
@@ -151,17 +339,10 @@ export class Hall {
       box(ctx, p.x, p.y, p.size, p.size, p.color, 1);
     }
     this.floats = this.floats.filter((f) => (f.age += dt) < 1.1);
-    ctx.textAlign = 'center';
     for (const f of this.floats) {
       const k = f.age / 1.1;
       ctx.globalAlpha = 1 - k * k;
-      ctx.font = `800 ${Math.round(Math.min(w * 0.09, h * 0.06) * (f.big ? 1.25 : 1))}px system-ui, Roboto, sans-serif`;
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = COLOR.wallDark;
-      ctx.fillStyle = f.big ? COLOR.amber : COLOR.energy;
-      const y = h * (0.56 - 0.1 * k);
-      ctx.strokeText(f.text, w / 2, y);
-      ctx.fillText(f.text, w / 2, y);
+      this.label(ctx, f.text, w * 0.36, shelf - machine * (0.62 + 0.45 * k), Math.min(w * 0.085, h * 0.055) * (f.big ? 1.2 : 1), f.big ? COLOR.amber : '#f4f5f7');
     }
     ctx.globalAlpha = 1;
   }

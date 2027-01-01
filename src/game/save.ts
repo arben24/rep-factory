@@ -1,7 +1,8 @@
+import { CONFIG } from '../config';
 import { EXERCISE_IDS } from '../counter/types';
 import { ACHIEVEMENTS } from './achievements';
-import { UPGRADE_IDS, newGame, noCounts } from './state';
-import type { Counts, GameState } from './state';
+import { newGame, noCounts, noMaterials } from './state';
+import type { GameState } from './state';
 
 const KEY = 'repfactory-save';
 const BROKEN_KEY = 'repfactory-save-defekt';
@@ -28,60 +29,66 @@ export function parseSave(text: string): GameState {
     return fail('keine JSON-Datei');
   }
   if (!isObject(raw) || raw.app !== 'RepFactory') return fail('nicht von RepFactory');
-  // Version 1 (vor Rekorden und Erfolgen) wird übernommen, fehlende Felder beginnen bei null.
-  if (raw.version !== 1 && raw.version !== 2) return fail('unbekannte Version');
-  if (!isAmount(raw.energy) || !isAmount(raw.updatedAt) || !isAmount(raw.restBoostUntil)) return fail('Zahlen');
-  if (!isCount(raw.stars) || !isObject(raw.upgrades) || !isObject(raw.days)) return fail('Aufbau');
+  const { version } = raw;
+  if (version !== 1 && version !== 2 && version !== 3) return fail('unbekannte Version');
+  if (!isCount(raw.stars) || !isObject(raw.days)) return fail('Aufbau');
   if (!(raw.lastGoalDay === null || isDay(raw.lastGoalDay))) return fail('Ruhetag');
   if (!(raw.lastStarWeek === null || isDay(raw.lastStarWeek))) return fail('Woche');
 
-  const state = newGame(raw.updatedAt);
-  state.energy = raw.energy;
-  state.restBoostUntil = raw.restBoostUntil;
+  /** Liest bekannte Schlüssel, fehlende zählen als null. */
+  const read = <T extends Record<string, number>>(empty: T, value: unknown, valid: (v: unknown) => v is number, what: string): T => {
+    if (!isObject(value)) return fail(what);
+    return Object.fromEntries(
+      Object.keys(empty).map((key) => {
+        const n = value[key] ?? 0;
+        return [key, valid(n) ? n : fail(what)];
+      }),
+    ) as T;
+  };
+
+  const state = newGame();
   state.stars = raw.stars;
   state.lastGoalDay = raw.lastGoalDay;
   state.lastStarWeek = raw.lastStarWeek;
-  for (const id of UPGRADE_IDS) {
-    const level = raw.upgrades[id] ?? 0;
-    if (!isCount(level)) return fail(`Stufe ${id}`);
-    state.upgrades[id] = level;
-  }
-  const readCounts = (value: unknown, what: string): Counts => {
-    if (!isObject(value)) return fail(what);
-    const counts = noCounts();
-    for (const id of EXERCISE_IDS) {
-      const count = value[id] ?? 0;
-      if (!isCount(count)) return fail(what);
-      counts[id] = count;
-    }
-    return counts;
-  };
+  state.kneePushups = raw.kneePushups !== false;
   for (const [day, reps] of Object.entries(raw.days)) {
     if (!isDay(day)) return fail('Trainingstage');
-    state.days[day] = readCounts(reps, 'Wiederholungen');
+    state.days[day] = read(noCounts(), reps, isCount, 'Wiederholungen');
   }
-  state.records = readCounts(raw.records ?? {}, 'Rekorde');
-  const earned = raw.earned ?? raw.energy;
+  state.records = read(noCounts(), raw.records ?? {}, isCount, 'Rekorde');
   const workouts = raw.workouts ?? 0;
   const achievements = raw.achievements ?? [];
-  if (!isAmount(earned) || !isCount(workouts) || !Array.isArray(achievements)) return fail('Erfolge');
-  state.earned = earned;
+  if (!isCount(workouts) || !Array.isArray(achievements)) return fail('Erfolge');
   state.workouts = workouts;
   state.achievements = ACHIEVEMENTS.map((a) => a.id).filter((id) => achievements.includes(id));
-  state.kneePushups = raw.kneePushups !== false;
+
+  if (version !== 3) {
+    // Früher produzierten Maschinen von selbst. Übernommen wird, was wirklich trainiert wurde:
+    // jede bisherige Wiederholung zählt als Energie, mit dem normalen Bonus.
+    for (const day of Object.values(state.days)) {
+      for (const id of EXERCISE_IDS) state.energy += day[id] * CONFIG.game.exercises[id].energy * CONFIG.game.bonus.normal;
+    }
+    return state;
+  }
+  if (!isAmount(raw.energy) || !isCount(raw.projectsDone) || !isCount(raw.fullSteam)) return fail('Zahlen');
+  state.energy = raw.energy;
+  state.projectsDone = raw.projectsDone;
+  state.fullSteam = raw.fullSteam;
+  state.levels = read(noMaterials(), raw.levels, isCount, 'Maschinen');
+  state.built = read(noMaterials(), raw.built, isAmount, 'Bauprojekt');
   return state;
 }
 
-export function loadGame(store: Store, now: number): { state: GameState; broken: boolean } {
+export function loadGame(store: Store): { state: GameState; broken: boolean } {
   const text = store.getItem(KEY);
-  if (text === null) return { state: newGame(now), broken: false };
+  if (text === null) return { state: newGame(), broken: false };
   try {
     return { state: parseSave(text), broken: false };
   } catch (error) {
     // Nichts wegwerfen: der defekte Stand bleibt unter einem eigenen Schlüssel erhalten.
     console.error(error);
     store.setItem(BROKEN_KEY, text);
-    return { state: newGame(now), broken: true };
+    return { state: newGame(), broken: true };
   }
 }
 

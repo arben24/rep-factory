@@ -84,12 +84,12 @@ export interface CareResult {
   lightsOn: boolean;
 }
 
-/** Jede Wiederholung lädt die Stadtbatterie und arbeitet an einem passenden Schaden. */
-export function advanceCare(s: GameState, exercise: ExerciseId, amount: number): CareResult {
+/** Jede Wiederholung lädt die Stadtbatterie und arbeitet an einem passenden Schaden. weight ist größer als 1, wenn sie mehr zählt. */
+export function advanceCare(s: GameState, exercise: ExerciseId, amount: number, weight = 1): CareResult {
   const { care } = s;
   const dark = !powered(s);
   const machine = machineOf(exercise);
-  const charge = amount * CONFIG.game.exercises[exercise].points * (machine === 'plank' ? K.plankCharge : 1);
+  const charge = amount * weight * CONFIG.game.exercises[exercise].points * (machine === 'plank' ? K.plankCharge : 1);
   care.power = Math.max(care.power, Math.min(powerCapacity(s), care.power + charge));
   const repaired: Damage[] = [];
   const damage = care.damages.find((d) => d.exercise === machine);
@@ -116,8 +116,8 @@ export interface Cargo {
 }
 
 /** Ertrag einer Fahrt je Wiederholung. Schwung zählt so viel wie beim Fahren, die ganze Fahrt bringt also immer gleich viel. */
-export function deliver(s: GameState, ride: RideId, exercise: ExerciseId, amount: number, tempo: number): Cargo {
-  const points = amount * CONFIG.game.exercises[exercise].points * (1 + tempo * CONFIG.game.rides.tempoBoost);
+export function deliver(s: GameState, ride: RideId, exercise: ExerciseId, amount: number, tempo: number, weight = 1): Cargo {
+  const points = amount * weight * CONFIG.game.exercises[exercise].points * (1 + tempo * CONFIG.game.rides.tempoBoost);
   const charge = CONFIG.game.food.charge[ride];
   if (charge === 0) return { ride, amount: points, full: false, relief: false };
   const hungry = !fed(s);

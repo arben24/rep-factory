@@ -1,5 +1,5 @@
 import { CONFIG } from '../config';
-import { pointsOfDay } from './points';
+import { goalOn, pointsOn } from './points';
 import { GIFT_IDS, isGift, noGifts } from './state';
 import type { BuildingId, Damage, GameState, Gifts, Lot } from './state';
 
@@ -45,9 +45,9 @@ export const openBlocks = (projectsDone: number): number[] =>
 
 /** Baupunkte aus dem gesamten Training. Über dem Tagesziel zählt jeder Punkt weniger, damit niemand überzieht. */
 const buildPoints = (s: GameState): number =>
-  Object.values(s.days).reduce((sum, day) => {
-    const points = pointsOfDay(day);
-    const goal = CONFIG.game.dailyGoal;
+  Object.keys(s.days).reduce((sum, day) => {
+    const points = pointsOn(s, day);
+    const goal = goalOn(s, day);
     return sum + Math.min(points, goal) + Math.max(0, points - goal) * C.overGoalShare;
   }, 0);
 

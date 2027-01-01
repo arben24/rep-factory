@@ -13,6 +13,7 @@ import { newGame } from './game/state';
 import { MACHINE_IDS, RIDE_IDS, machineOf, noMaterials } from './game/state';
 import type { Damage, GameState, MachineId, Quest, RideId } from './game/state';
 import { RIDES, RideRun, finishRide, rideFoodDays, rideGoal, rideOpen, rideProject } from './game/ride';
+import { dailyWorkout, planWeek, workoutMinutes } from './game/week';
 import { WORKOUTS, WorkoutRun, planSteps, rescueWorkout } from './game/workout';
 import type { WorkoutPlan, WorkoutStep } from './game/workout';
 import { sounds, startTraining, stopTraining } from './training';
@@ -29,6 +30,7 @@ import { CareBoard, buildingName, damageName, foodText, openRepairsText, powerTe
 import { QuestBoard, giverOf, openQuestsText, rewardText } from './ui/quests';
 import { IntroView, introPending } from './ui/intro/introView';
 import { StatsView, previewChart } from './ui/stats';
+import { renderWeek } from './ui/week';
 import { logCity } from './game/stats';
 import { renderTrophies } from './ui/trophies';
 import { voice } from './ui/voice';
@@ -55,7 +57,7 @@ let session = newSession();
 
 function newSession() {
   return {
-    energy: 0, bonus: 0, bricks: 0, food: 0, fuel: 0, charged: false, parts: noMaterials(), projects: [] as number[], rebuilt: [] as MachineId[],
+    energy: 0, bonus: 0, deep: 0, deepOpened: false, bricks: 0, food: 0, fuel: 0, charged: false, parts: noMaterials(), projects: [] as number[], rebuilt: [] as MachineId[],
     quests: [] as Quest[], repaired: [] as Damage[], rides: [] as Array<{ id: RideId; bricks: number }>, achievements: [] as Achievement[], records: new Map<string, string>(),
   };
 }
@@ -164,8 +166,10 @@ function closeIntro(): void {
 
 const host: TrainingHost = {
   snapshot: () => snapshot(state, Date.now()),
-  rep(exercise, amount, set, tempo, ride) {
-    const result = addRep(state, exercise, Date.now(), amount, set, tempo, ride);
+  rep(exercise, amount, set, tempo, ride, deepSet) {
+    const result = addRep(state, exercise, Date.now(), amount, set, tempo, ride, deepSet);
+    if (result.deep) session.deep += amount;
+    session.deepOpened ||= result.deepOpened;
     if (result.cargo?.ride === 'rocket') session.fuel += result.cargo.amount;
     else if (result.cargo) session.food += result.cargo.amount;
     else session.charged = true;
@@ -219,11 +223,14 @@ function announce(achievements: Achievement[]): void {
 
 function render(): void {
   const newDay = passDays(state, Date.now());
-  if (refreshQuests(state, Date.now()) || newDay) save();
+  const newWeek = planWeek(state, Date.now());
+  if (refreshQuests(state, Date.now()) || newDay || newWeek) save();
   const s = snapshot(state, Date.now());
   view.render(s);
   careBoard.render(s.city);
   questBoard.render(s.quests);
+  renderWeek(el('week-view'), el('week-deep'), s);
+  renderToday(s);
   renderProgress(s);
   const callers = s.quests.flatMap((q, slot) => (q.finishedOn === null ? [{ slot, exercise: q.exercise }] : []));
   cityScene.update(s.city, s.points >= s.dailyGoal, callers);
@@ -236,6 +243,16 @@ function render(): void {
   ].filter(Boolean).join('. ');
   el('city-button').classList.toggle('primary', s.city.bricks > 0);
   el('trophy-count').textContent = String(state.achievements.length);
+}
+
+/** Mit einem Tippen zum passenden Training, aber nur an Trainingstagen. */
+function renderToday(s: GameSnapshot): void {
+  const button = el<HTMLButtonElement>('today-button');
+  const choice = s.week.days.find((d) => d.today)?.state === 'planned' ? dailyWorkout(state, Date.now()) : null;
+  button.hidden = choice === null;
+  if (!choice) return;
+  fillPlan(button, choice);
+  button.onclick = () => void begin(choice);
 }
 
 // --- Statistik
@@ -251,7 +268,7 @@ let progressKey = '';
 function renderProgress(s: GameSnapshot): void {
   const box = el('progress-chart');
   const width = Math.floor(box.clientWidth);
-  const key = JSON.stringify([width, dayKey(Date.now()), s.points]);
+  const key = JSON.stringify([width, dayKey(Date.now()), s.points, s.dailyGoal]);
   if (width === 0 || key === progressKey) return;
   progressKey = key;
   el('progress-text').textContent = `Diese Woche: ${s.weekGoals} von ${s.weeklyGoal} Tageszielen geschafft. Die gestrichelte Linie ist das Tagesziel.`;
@@ -268,25 +285,31 @@ addEventListener('resize', () => {
 
 // --- Training auswählen und starten
 
+interface Choice { plan: WorkoutPlan; steps: WorkoutStep[] }
+function fillPlan(button: HTMLElement, { plan, steps }: Choice): void {
+  button.querySelector('b')!.textContent = plan.name;
+  button.querySelector('.about')!.textContent = plan.id === 'today' ? `${plan.text}, etwa\u00a0${workoutMinutes(steps)}\u00a0Minuten` : plan.text;
+  const round = steps.slice(0, steps.length / plan.rounds);
+  button.querySelector('.steps')!.textContent =
+    `${plan.rounds > 1 ? `${plan.rounds} Runden: ` : ''}${round.map((s) => amountText(s.exercise, s.amount).replace(' ', '\u00a0')).join(', ')}`;
+}
+
 function renderPlans(): void {
   el('plan-care').textContent = openRepairsText(state.care.damages);
   el('plan-quests').textContent = openQuestsText(state.quests);
   el<HTMLInputElement>(state.kneePushups ? 'variant-knees' : 'variant-full').checked = true;
   renderRides();
   const rescue = rescueWorkout(state);
-  const choices: Array<{ plan: WorkoutPlan; steps: WorkoutStep[] }> = WORKOUTS.map((plan) => ({ plan, steps: planSteps(plan, state.records, state.kneePushups) }));
+  const today = dailyWorkout(state, Date.now());
+  const choices: Choice[] = WORKOUTS.map((plan) => ({ plan, steps: planSteps(plan, state.records, state.kneePushups) }));
   el('plans').replaceChildren(
-    ...[...(rescue ? [rescue] : []), ...choices].map(({ plan, steps }) => {
+    ...[...(today ? [today] : []), ...(rescue ? [rescue] : []), ...choices].map((choice) => {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = plan === rescue?.plan ? 'plan rescue' : 'plan';
+      button.className = choice === today ? 'plan today' : choice === rescue ? 'plan rescue' : 'plan';
       button.innerHTML = '<b></b><span class="about"></span><span class="steps"></span>';
-      button.querySelector('b')!.textContent = plan.name;
-      button.querySelector('.about')!.textContent = plan.text;
-      const round = steps.slice(0, steps.length / plan.rounds);
-      button.querySelector('.steps')!.textContent =
-        `${plan.rounds > 1 ? `${plan.rounds} Runden: ` : ''}${round.map((s) => amountText(s.exercise, s.amount)).join(', ')}`;
-      button.addEventListener('click', () => void begin({ plan, steps }));
+      fillPlan(button, choice);
+      button.addEventListener('click', () => void begin(choice));
       return button;
     }),
   );
@@ -319,7 +342,7 @@ function renderRides(): void {
   );
 }
 
-async function begin(choice: { plan: WorkoutPlan; steps: WorkoutStep[] } | null, ride: RideRun | null = null): Promise<void> {
+async function begin(choice: Choice | null, ride: RideRun | null = null): Promise<void> {
   planDialog.close();
   const button = el<HTMLButtonElement>('train-button');
   button.disabled = true;
@@ -355,6 +378,8 @@ function endTraining(): void {
 
 function showSummary(counts: string): void {
   const rows: Array<[string, string]> = [[counts, `+${formatNumber(session.energy)} Energie`]];
+  if (session.deep > 0) rows.push([`Davon ${session.deep} tief`, 'zählen 1,5\u2011fach']);
+  if (session.deepOpened) rows.push(['Tiefe Kniebeugen', 'Freigeschaltet']);
   const parts = MACHINE_IDS.filter((id) => session.parts[id] > 0).map((id) => `${formatNumber(session.parts[id])} ${MATERIAL_TEXT[id].name}`);
   if (parts.length > 0) rows.push(['Hergestellt', parts.join(', ')]);
   if (session.bricks > 0) rows.push(['Für deine Stadt', brickText(session.bricks)]);

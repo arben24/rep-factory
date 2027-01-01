@@ -57,6 +57,18 @@ export function parseSave(text: string): GameState {
     if (!isDay(day)) return fail('Trainingstage');
     state.days[day] = read(noCounts(), reps, isCount, 'Wiederholungen');
   }
+  // Tiefe Kniebeugen und Wochenplan gibt es erst später.
+  const { deep = {}, goals = {}, deepRecord = 0 } = raw;
+  if (!isObject(deep) || !isObject(goals) || !isCount(deepRecord)) return fail('Wochenplan');
+  for (const [day, count] of Object.entries(deep)) {
+    if (!isCount(count) || count > (state.days[day]?.squat ?? 0)) return fail('tiefe Kniebeugen');
+    state.deep[day] = count;
+  }
+  for (const [week, goal] of Object.entries(goals)) {
+    if (!isDay(week) || !isCount(goal) || goal < CONFIG.game.plan.min || goal > CONFIG.game.plan.max) return fail('Wochenplan');
+    state.goals[week] = goal;
+  }
+  state.deepRecord = deepRecord;
   state.records = read(noCounts(), raw.records ?? {}, isCount, 'Rekorde');
   const workouts = raw.workouts ?? 0;
   const achievements = raw.achievements ?? [];
@@ -128,7 +140,9 @@ export function parseSave(text: string): GameState {
     if (!isObject(raw.log)) return fail('Statistik');
     for (const [day, entry] of Object.entries(raw.log)) {
       if (!isDay(day) || !isObject(entry) || !isCount(entry.residents)) return fail('Statistik');
-      state.log[day] = { best: read(noCounts(), entry.best, isCount, 'Statistik'), residents: entry.residents };
+      const best = entry.deep ?? 0;
+      if (!isCount(best)) return fail('Statistik');
+      state.log[day] = { best: read(noCounts(), entry.best, isCount, 'Statistik'), deep: best, residents: entry.residents };
     }
   }
   return state;

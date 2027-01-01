@@ -50,6 +50,11 @@ export const CONFIG = {
     downAngle: 110,
     /** Darüber ist "oben" erreicht. Der Abstand zu downAngle ist die Hysterese. */
     upAngle: 150,
+    /**
+     * Ab hier gilt die Kniebeuge als tief: In der Aufnahme mit bekannter Tiefe liegen die Oberschenkel dann waagerecht.
+     * Ganz unten misst das Modell dort etwa 78°.
+     */
+    deepAngle: 92,
     /** Ab dieser Tiefe gibt es bei einem Abbruch den Hinweis "tiefer". */
     shallowAngle: 130,
     /**
@@ -143,8 +148,22 @@ export const CONFIG = {
       pushup: { parts: 1.4, energy: 20, points: 4 },
       plank: { parts: 1, energy: 2, points: 0.5 },
     },
-    /** Trainingspunkte für das Tagesziel. */
+    /** Tiefe Kniebeugen: freigeschaltet ab so vielen Kniebeugen am Stück, und so viel mehr zählen sie. */
+    deep: { unlock: 20, factor: 1.5 },
+    /** Trainingspunkte für das Tagesziel in der ersten Woche. Danach passt der Wochenplan es an. */
     dailyGoal: 100,
+    /** Wochenplan: Änderung des Tagesziels je Woche und seine Grenzen. */
+    plan: {
+      /** Nach einer Woche mit allen Tageszielen. */
+      more: 5,
+      /** Nach einer Woche ohne Tagesziel und für jede ganz ausgelassene Woche. */
+      less: 10,
+      min: 70,
+      max: 180,
+      maxRounds: 6,
+      restMs: 30_000,
+      roundRestMs: 60_000,
+    },
     bonus: {
       /** Ausgeruht, bis zum Tagesziel. */
       normal: 2,

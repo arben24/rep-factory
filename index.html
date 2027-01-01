@@ -31,6 +31,14 @@
         <h2></h2>
         <div></div>
       </section>
+      <section id="week" class="block">
+        <h2>Dein Wochenplan</h2>
+        <div>
+          <div id="week-view"></div>
+          <button type="button" id="today-button" class="plan" hidden><b></b><span class="about"></span><span class="steps"></span></button>
+          <div id="week-deep"></div>
+        </div>
+      </section>
       <section id="progress" class="block">
         <h2>Dein Training</h2>
         <div>
@@ -81,8 +89,10 @@
           <p>Ohne Strom helfen die Bewohner nur halb so viel mit, und beschädigte Gebäude gar nicht. Zerstört wird nie etwas, und es sammeln sich höchstens vier Schäden an. Später helfen dir Gebäude dabei: Stromspeicher lassen die Batterie länger halten, Feuerwachen verhindern Schäden. Das Training „Stadteinsatz“ erledigt alle Reparaturen auf einmal.</p>
           <p>Mit fertigen Fahrzeugen kannst du selbst fahren: Kniebeugen bewegen den Traktor, Hampelmänner den Zug, Plank das Schiff, und Liegestütze starten die Rakete. Dabei entstehen keine Bauteile, und die Batterie lädt nicht. Traktor, Zug und Schiff bringen dafür Nahrung, die Rakete bringt anderthalbmal so viel Energie. Die Auswahl steht unter „Training starten“. Die erste Fahrt am Tag bringt 2 Bausteine extra.</p>
           <p>Gleichmäßiger Rhythmus bringt das Schwungrad auf Touren und bis zu doppelt so viele Teile. Ideal sind etwa 3 Sekunden pro Kniebeuge oder Liegestütz und gut 1 Sekunde pro Hampelmann. Noch schneller bringt nichts extra, also lieber sauber.</p>
-          <p>Bei 100 Punkten ist das Tagesziel erreicht, danach sinkt der Bonus. Eine Kniebeuge zählt 2 Punkte, ein Hampelmann 1, ein Liegestütz 3 bis 4, zwei Sekunden Plank 1.</p>
-          <p>Der Tag danach ist Ruhetag mit halbem Bonus. Drei Tagesziele in einer Woche bringen einen Stern mit dauerhaft 5 % mehr aus jeder Wiederholung. Nach einer längeren Pause brauchst du nur das Licht wieder anzumachen und ein paar Schäden zu reparieren.</p>
+          <p>Das Tagesziel liegt am Anfang bei 100 Punkten, danach sinkt der Bonus. Eine Kniebeuge zählt 2 Punkte, eine tiefe 3, ein Hampelmann 1, ein Liegestütz 3 bis 4, zwei Sekunden Plank 1.</p>
+          <p>Tiefe Kniebeugen schaltest du mit 20 Kniebeugen am Stück frei. Tief heißt: Die Oberschenkel sind unten waagerecht. Solche Kniebeugen zählen in allem anderthalbfach, auch auf dem Traktor. Nur Reparaturen und Aufträge zählen die Wiederholungen selbst. Halbtiefe bleiben genauso viel wert wie bisher. Geh nur so tief, wie es ohne Schmerzen geht und die Fersen am Boden bleiben.</p>
+          <p>Der Wochenplan passt sich dir an: Nach einer Woche mit drei Tageszielen steigt das Tagesziel um 5 Punkte, höchstens bis 180. Nach einer Woche ohne Tagesziel sinkt es um 10, aber nie unter 70. Das „Training des Tages“ reicht immer bis zum Tagesziel.</p>
+          <p>Der Tag nach einem Tagesziel ist Ruhetag mit halbem Bonus. Drei Tagesziele in einer Woche bringen einen Stern mit dauerhaft 5 % mehr aus jeder Wiederholung. Nach einer längeren Pause brauchst du nur das Licht wieder anzumachen und ein paar Schäden zu reparieren.</p>
         </details>
         <details>
           <summary>Einstellungen und Spielstand</summary>
@@ -167,6 +177,7 @@
             <div id="target"></div>
             <div id="quest"></div>
           </div>
+          <div id="depth" aria-hidden="true" hidden><span><i></i></span><b>tief</b></div>
           <div id="banner" role="status" hidden><strong id="banner-title"></strong><span id="banner-text"></span></div>
           <div id="ask" role="alertdialog" aria-labelledby="ask-title" hidden>
             <strong id="ask-title">Training beenden?</strong>

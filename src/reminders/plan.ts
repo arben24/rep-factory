@@ -2,7 +2,8 @@ import { CONFIG } from '../config';
 import { dayKey } from '../game/calendar';
 import { passDays } from '../game/care';
 import { citySnapshot } from '../game/city';
-import { goalsThisWeek, isRestDay, pointsOn } from '../game/game';
+import { goalsThisWeek, isRestDay } from '../game/game';
+import { pointsOn } from '../game/points';
 import type { GameState } from '../game/state';
 import { openRepairsText } from '../ui/care';
 

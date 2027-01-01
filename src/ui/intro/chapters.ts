@@ -122,8 +122,9 @@ export const CHAPTERS: readonly Chapter[] = [
     id: 'rest', seconds: 9.5, title: 'Pausen gehören dazu',
     caption: 'Drei Tagesziele pro Woche bringen einen Stern. Ruhetage sind eingeplant, und die volle Stadtbatterie hilft dir dabei.',
     details: [
-      `Das Tagesziel sind ${game.dailyGoal} Punkte, zum Beispiel ${game.dailyGoal / game.exercises.squat.points} Kniebeugen oder gemischt. Das sind etwa 10 Minuten.`,
-      'Danach sinkt der Bonus. Mehr ist erlaubt, aber nicht nötig.',
+      `Das Tagesziel sind am Anfang ${game.dailyGoal} Punkte, zum Beispiel ${game.dailyGoal / game.exercises.squat.points} Kniebeugen oder gemischt. Das sind etwa 10 Minuten.`,
+      `Der Wochenplan passt es an: nach ${game.weeklyGoal} Tageszielen etwas mehr, nach einer Pause weniger.`,
+      'Ist es erreicht, sinkt der Bonus. Mehr ist erlaubt, aber nicht nötig.',
       `Jeder Stern bringt dauerhaft ${game.starBonus * 100} % mehr aus jeder Wiederholung.`,
       'Hör auf deinen Körper. Bei Schmerzen machst du eine Pause.',
     ],

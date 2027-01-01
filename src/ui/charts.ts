@@ -34,8 +34,8 @@ export interface ChartOptions {
   label: string;
   width: number;
   height: number;
-  /** Gestrichelte Ziellinie. Ihr Name steht in der Legende, auf den Säulen wäre er nicht lesbar. */
-  goal?: number;
+  /** Gestrichelte Ziellinie, ein Wert je Punkt. Ihr Name steht in der Legende, auf den Säulen wäre er nicht lesbar. */
+  goal?: readonly number[];
   /** Ohne Ablesung, nur als Vorschau. */
   preview?: boolean;
 }
@@ -52,7 +52,7 @@ export function chart({ kind, colors, points, label, width, height, goal, previe
   const root = document.createElement('div');
   root.className = 'chart';
   const sums = points.map((p) => p.values.reduce<number>((sum, v) => sum + (v ?? 0), 0));
-  const { top, step } = scaleFor(Math.max(...sums, goal ?? 0));
+  const { top, step } = scaleFor(Math.max(...sums, ...(goal ?? [])));
   const left = Math.max(...[0, top].map((n) => number(n).length)) * 7 + 9;
   const box = { x: left, y: 10, w: width - left - 6, h: height - 32 };
   const slot = box.w / points.length;
@@ -103,7 +103,9 @@ export function chart({ kind, colors, points, label, width, height, goal, previe
       svg.append(mark);
     }
   }
-  if (goal !== undefined) svg.append(node('line', { x1: box.x, x2: box.x + box.w, y1: at(goal), y2: at(goal), stroke: '#c6cfda', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+  if (goal) svg.append(node('path', {
+    d: goal.map((value, i) => (i > 0 && value === goal[i - 1] ? '' : `${i ? `H${box.x + slot * i}V` : `M${box.x} `}${at(value)}`)).join('') + `H${box.x + box.w}`, fill: 'none', stroke: '#c6cfda', 'stroke-width': 1.5, 'stroke-dasharray': '6 4',
+  }));
   root.append(svg);
   if (!preview) addReadout(root, svg, points, marks, { middle, slot, left: box.x, top: box.y, bottom: box.y + box.h, width, line: kind === 'line' });
   return root;

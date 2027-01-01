@@ -315,6 +315,6 @@ describe('Spieltempo über 16 Wochen', () => {
     expect(Math.min(...bought)).toBeGreaterThanOrEqual(1);
     // Auch die Stadt wächst stetig und ist nach 16 Wochen noch lange nicht fertig.
     expect(town[5]).toBeGreaterThanOrEqual(CONFIG.game.city.ranks[1]);
-    expect(Math.max(...town)).toBeLessThan(CONFIG.game.city.ranks[4]);
+    expect(Math.max(...town)).toBeLessThan(CONFIG.game.city.ranks[5] / 2);
   });
 });

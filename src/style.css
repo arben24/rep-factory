@@ -204,6 +204,26 @@ input[type='checkbox'], input[type='radio'] { display: inline-block; width: 1.3r
 #intro-topics canvas { width: 100%; height: 7.5rem; }
 #intro-topics b { padding: 0.6rem 0.7rem; line-height: 1.25; }
 
+/* Wochenplan */
+#week > div { padding: 0.7rem; border-radius: 10px; background: var(--panel); }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.3rem; margin: 0; padding: 0; list-style: none; text-align: center; }
+.days li { position: relative; padding: 0.35rem 0 0.45rem; border-radius: 8px; color: var(--muted); font-size: 0.9rem; }
+.days .today { background: var(--line); color: var(--text); font-weight: 700; }
+.days svg { display: block; width: min(2.3rem, 84%); margin: 0.25rem auto 0; border: 2px solid var(--line); border-radius: 50%; fill: none; stroke: #c6cfda; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.days .today svg { border-color: #56616e; }
+.days .done svg { border-color: var(--accent); background: var(--accent); stroke: #1b1400; }
+.days .planned svg { border: 2px dashed var(--accent); stroke: var(--accent); }
+#week p { margin: 0.5rem 0 0; }
+#week .now { font-size: 1.1rem; font-weight: 700; }
+#week .why, #week-deep p { color: #c6cfda; font-size: 0.95rem; line-height: 1.4; }
+#week-deep { margin-top: 0.8rem; padding-top: 0.7rem; border-top: 1px solid var(--line); }
+#week #week-deep p { margin-top: 0.15rem; }
+#week .gate { flex-wrap: nowrap; margin-top: 0.4rem; }
+#week .gate > :first-child { flex-basis: auto; }
+#week-deep .bar i { background: var(--accent); }
+#today-button { margin-top: 0.8rem; border: 2px solid var(--accent); }
+#plans .today { border: 2px solid var(--accent); }
+
 /* Dialoge */
 #plan-dialog, #trophy-dialog, #summary-dialog, #stats-dialog { max-height: 92dvh; overflow: auto; padding: 1.1rem; width: min(32rem, 94vw); }
 dialog .close, #summary-city { width: 100%; margin-top: 0.8rem; }
@@ -310,6 +330,15 @@ legend { padding: 0 0.3rem; color: var(--muted); }
 #ask strong, #paused strong { font-size: 1.9rem; line-height: 1.15; }
 #ask span, #paused span { font-size: 1.3rem; }
 #ask div { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+/* Wie tief die Kniebeuge gerade ist. Die Linie zeigt, ab wo sie überhaupt zählt, unten ist sie tief. */
+#depth { position: absolute; top: max(13rem, 42%); left: 0.7rem; display: grid; justify-items: center; gap: 0.2rem; }
+#depth span { position: relative; display: block; width: 1.7rem; height: min(26vh, 13rem); border: 3px solid #f4f5f7; border-radius: 0.6rem; background: rgb(20 23 28 / 0.8); overflow: hidden; }
+#depth span::after { content: ''; position: absolute; inset: 69% 0 auto; border-top: 3px dashed #f4f5f7; }
+#depth i { display: block; height: 100%; background: var(--accent); transform: scaleY(0); transform-origin: top; }
+#depth b { font-size: 1.3rem; line-height: 1.1; }
+#depth.reached i { background: #6ff0c2; }
+#depth.reached span { border-color: #6ff0c2; }
+#depth.reached b { color: #6ff0c2; transform: scale(1.25); }
 /* Bei einer Fahrt bleiben Figur und Strecke darunter frei. */
 .riding #banner { bottom: 30%; padding: 0.5rem 1rem; }
 #banner strong { font-size: 1.6rem; line-height: 1.15; }

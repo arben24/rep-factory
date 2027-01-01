@@ -1,7 +1,6 @@
-import { CONFIG } from '../config';
 import type { ExerciseId } from '../counter/types';
 import { residents } from './city';
-import { pointsOfDay } from './points';
+import { goalOn, goalReachedOn } from './points';
 import { BUILDING_IDS, GIFT_IDS, RIDE_IDS } from './state';
 import type { BuildingId, GameState } from './state';
 
@@ -18,8 +17,8 @@ export interface Achievement {
 const record = (...ids: ExerciseId[]) => (s: GameState) => Math.max(...ids.map((id) => s.records[id]));
 const total = (...ids: ExerciseId[]) => (s: GameState) =>
   Object.values(s.days).reduce((sum, day) => sum + ids.reduce((n, id) => n + day[id], 0), 0);
-const goalDays = (s: GameState) =>
-  Object.values(s.days).filter((day) => pointsOfDay(day) >= CONFIG.game.dailyGoal).length;
+const goalDays = (s: GameState) => Object.keys(s.days).filter((day) => goalReachedOn(s, day)).length;
+const highestGoal = (s: GameState) => Math.max(0, ...Object.keys(s.days).filter((day) => goalReachedOn(s, day)).map((day) => goalOn(s, day)));
 
 /** Wie viele dieser Gebäudearten in der Stadt stehen. */
 const kinds = (ids: readonly BuildingId[]) => (s: GameState) => ids.filter((id) => Object.values(s.city).some((lot) => lot.type === id)).length;
@@ -40,6 +39,14 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     ['squat-total-100', 'Hundert gebeugt', '100 Kniebeugen insgesamt', 100],
     ['squat-total-1000', 'Beine aus Stahl', '1.000 Kniebeugen insgesamt', 1000],
     ['squat-total-5000', 'Schwere Maschine', '5.000 Kniebeugen insgesamt', 5000],
+  ]),
+  ...make('legs', (s) => s.deepRecord, [
+    ['deep-set-5', 'Tiefgang', '5 tiefe Kniebeugen am Stück', 5],
+    ['deep-set-15', 'Tiefbau', '15 tiefe Kniebeugen am Stück', 15],
+    ['deep-set-30', 'Fundament', '30 tiefe Kniebeugen am Stück', 30],
+  ]),
+  ...make('legs', (s) => Object.values(s.deep).reduce((sum, n) => sum + n, 0), [
+    ['deep-total-500', 'Bergwerk', '500 tiefe Kniebeugen insgesamt', 500],
   ]),
   ...make('jump', record('jumpingJack'), [
     ['jack-set-20', 'Springfeder', '20 Hampelmänner am Stück', 20],
@@ -79,6 +86,11 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     ['goal-10', 'Stammbelegschaft', '10 Tagesziele geschafft', 10],
     ['goal-50', 'Werksmeister', '50 Tagesziele geschafft', 50],
     ['goal-100', 'Fabrikdirektion', '100 Tagesziele geschafft', 100],
+  ]),
+  ...make('habit', highestGoal, [
+    ['plan-120', 'Mitgewachsen', 'Ein Tagesziel mit 120 Punkten geschafft', 120],
+    ['plan-150', 'Ausgebaut', 'Ein Tagesziel mit 150 Punkten geschafft', 150],
+    ['plan-180', 'Volle Leistung', 'Ein Tagesziel mit 180 Punkten geschafft', 180],
   ]),
   ...make('habit', (s) => s.stars, [
     ['star-1', 'Gute Woche', 'Ein Wochenziel geschafft', 1],

@@ -35,6 +35,15 @@ export class SquatCounter implements ExerciseCounter {
     return { count: this.count, phase: this.phase, angle: this.angle, progress, problem: this.problem };
   }
 
+  /** Wie tief es gerade geht: 1 heißt tief. reached bleibt bis zum Aufrichten. */
+  get depth(): { now: number; reached: boolean } {
+    const { upAngle, deepAngle } = this.config;
+    return {
+      now: this.angle === null ? 0 : clamp01((upAngle - this.angle) / (upAngle - deepAngle)),
+      reached: this.phase === 'down' && this.lowest <= deepAngle,
+    };
+  }
+
   reset(): void {
     this.count = 0;
     this.problem = null;
@@ -89,7 +98,7 @@ export class SquatCounter implements ExerciseCounter {
     const reason = this.check(standing, bottom, legs, t);
     if (reason) return { type: 'rejected', reason };
     this.count += 1;
-    return { type: 'rep', count: this.count, amount: 1 };
+    return { type: 'rep', count: this.count, amount: 1, deep: lowest <= this.config.deepAngle };
   }
 
   private check(

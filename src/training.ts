@@ -36,7 +36,7 @@ import { keepScreenAwake } from './ui/wakeLock';
 
 /** Verbindung zum Spiel. Das Training kennt die Spielregeln selbst nicht. */
 export interface TrainingHost {
-  rep(exercise: ExerciseId, amount: number, set: number, tempo: number, ride: RideId | null): RepResult;
+  rep(exercise: ExerciseId, amount: number, set: number, tempo: number, ride: RideId | null, deepSet: number): RepResult;
   workoutDone(): void;
   /** Liefert die Bausteine für die Fahrt. */
   rideDone(id: RideId): number;
@@ -79,6 +79,9 @@ let lastDraw = 0;
 let lastRest = 0;
 let current: ExerciseId = 'squat';
 let lastSet = 0;
+/** Tiefe Kniebeugen in Folge, 0 nach einer halbtiefen. */
+let lastDeep = 0;
+let wasDeep = false;
 /** Ein neuer Rekord wird nur einmal pro Serie gefeiert. */
 let recordCelebrated = false;
 let host: TrainingHost | null = null;
@@ -144,6 +147,10 @@ function processFrame(frame: PoseFrame): void {
     }
   }
 
+  const deep = tracker.squat.depth.reached && !tracker.onFloor && host?.snapshot().deep.open === true;
+  if (deep && !wasDeep) sounds.deep();
+  wasDeep = deep;
+
   if (workout?.tick(frame.t)) announceStep();
   renderHud(frame.t);
 }
@@ -172,10 +179,11 @@ function handle(event: TrackerEvent | null, t: number): void {
   if (event.set === event.amount) recordCelebrated = false;
   const previousRecord = host.snapshot().records[event.exercise];
   const momentum = tempo.add(event.exercise, event.set, t);
-  const result = host.rep(event.exercise, event.amount, event.set, momentum, ride?.id ?? null);
+  const result = host.rep(event.exercise, event.amount, event.set, momentum, ride?.id ?? null, event.deepSet);
+  lastDeep = result.deep ? event.deepSet : 0;
   celebrate(event, result, previousRecord);
   advanceWorkout(event, t);
-  advanceRide(event, momentum);
+  advanceRide(event, momentum, result.deep ? CONFIG.game.deep.factor : 1);
 }
 
 function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepResult, previousRecord: number): void {
@@ -186,7 +194,7 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
   const { cargo } = result;
   const parts = (cargo?.amount ?? result.parts) * (isPlank ? 5 / event.amount : 1);
   const text = cargo?.full ? 'Speicher voll' : `+${formatNumber(parts)} ${cargo ? cargoName(cargo.ride) : MATERIAL_TEXT[machineOf(event.exercise)].name}`;
-  if (!isPlank || event.set % 5 === 0) stage.rep(event.exercise, text, milestone);
+  if (!isPlank || event.set % 5 === 0) stage.rep(event.exercise, result.deep ? `Tief! ${text}` : text, milestone || result.deep);
   if (result.bricks > 0) stage.note(`+${brickText(result.bricks)}`);
   countView.classList.remove('bump');
   void countView.offsetWidth; // startet die Animation neu
@@ -236,6 +244,11 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
     banners.unshift({ title: 'Endlich wieder Essen!', text: 'Deine Bewohner sind satt und helfen wieder voll mit' });
     voice.say('Deine Bewohner sind wieder satt!');
   }
+  if (result.deepOpened) {
+    loud = 'unlock';
+    banners.unshift({ title: 'Tiefe Kniebeugen!', text: 'Oberschenkel waagerecht zählt ab jetzt anderthalbfach. Nur ohne Schmerzen' });
+    voice.say('Tiefe Kniebeugen freigeschaltet. Geh tiefer, aber nur ohne Schmerzen.');
+  }
   if (result.projectDone !== null) {
     loud = 'unlock';
     const name = projectName(result.projectDone);
@@ -246,7 +259,7 @@ function celebrate(event: Extract<TrackerEvent, { type: 'rep' }>, result: RepRes
   if (loud) {
     stage.confetti();
     sounds[loud]();
-  } else sounds.rep(event.exercise, event.set);
+  } else sounds.rep(event.exercise, event.set, result.deep);
 }
 
 function advanceWorkout(event: Extract<TrackerEvent, { type: 'rep' }>, t: number): void {
@@ -265,8 +278,8 @@ function advanceWorkout(event: Extract<TrackerEvent, { type: 'rep' }>, t: number
   voice.say(`Geschafft. ${Math.round((workout.restUntil! - t) / 1000)} Sekunden Pause. Danach ${amountText(next.exercise, next.amount)}.`);
 }
 
-function advanceRide(event: Extract<TrackerEvent, { type: 'rep' }>, momentum: number): void {
-  const stop = ride?.add(event.exercise, event.amount, momentum) ?? null;
+function advanceRide(event: Extract<TrackerEvent, { type: 'rep' }>, momentum: number, weight: number): void {
+  const stop = ride?.add(event.exercise, event.amount * weight, momentum) ?? null;
   if (!ride || stop === null) return;
   const text = RIDE_TEXT[ride.id];
   // Die Fahrt kommt vor Rekorden und Aufträgen, sonst stünde der Halt erst da, wenn er längst vorbei ist.
@@ -314,7 +327,7 @@ function renderHud(now: number): void {
     setText(el('target'), `Runde ${step.round} von ${workout.plan.rounds}`);
   } else {
     setText(countView, String(lastSet));
-    setText(el('exercise'), lastSet > 0 ? exerciseName(current) + (current === 'plank' ? '' : ' am Stück') : '');
+    setText(el('exercise'), lastSet > 0 ? exerciseName(current) + (current === 'plank' ? '' : ' am Stück') + (current === 'squat' && lastDeep > 0 ? `, ${lastDeep}\u00a0tief` : '') : '');
     setText(el('target'), ride ? (ride.finished ? 'Am Ziel!' : `noch ${ride.left} bis ans Ziel`) : lastSet > 0 ? nextGoalText(s, current, lastSet) : '');
   }
   const running = workout ? (resting === null ? step?.exercise : undefined) : lastSet > 0 ? current : undefined;
@@ -325,6 +338,15 @@ function renderHud(now: number): void {
   // Zum Einrichten ist das Kamerabild groß, danach gehört der Platz der Fabrik.
   const large = !tracker.calibration.done || problemShown;
   el('camera').classList.toggle('large', large);
+
+  const { exercise } = tracker.live;
+  const gauge = el('depth');
+  gauge.hidden = !s.deep.open || large || pausedAt !== null || resting !== null || exercise !== 'squat' || tracker.onFloor;
+  if (!gauge.hidden) {
+    const { now: depth, reached } = tracker.squat.depth;
+    gauge.classList.toggle('reached', reached);
+    gauge.querySelector<HTMLElement>('i')!.style.transform = `scaleY(${depth.toFixed(3)})`;
+  }
 
   if (notice && now > notice.until) notice = null;
   let text = '';
@@ -494,7 +516,8 @@ function resetCounts(): void {
   banner.hidden = true;
   pausedAt = null;
   el('paused').hidden = true;
-  lastSet = 0;
+  lastSet = lastDeep = 0;
+  wasDeep = false;
   recordCelebrated = false;
 }
 

@@ -71,7 +71,7 @@ export const noCounts = (): Counts => ({ squat: 0, jumpingJack: 0, kneePushup: 0
 export const noMaterials = (): Materials => ({ squat: 0, jumpingJack: 0, pushup: 0, plank: 0 });
 
 /** Was von einem Tag für die Statistik bleibt, zusätzlich zu den Wiederholungen. */
-export interface DayLog { /** Längste Serie am Stück. */ best: Counts; residents: number }
+export interface DayLog { /** Längste Serie am Stück. */ best: Counts; /** Längste Serie tiefer Kniebeugen. */ deep: number; residents: number }
 
 export interface GameState {
   version: 3;
@@ -84,6 +84,12 @@ export interface GameState {
   built: Materials;
   /** Wiederholungen je Kalendertag, beim Plank Sekunden. */
   days: Record<string, Counts>;
+  /** Davon tiefe Kniebeugen je Kalendertag. Sie stecken auch in days. */
+  deep: Record<string, number>;
+  /** Längste Serie tiefer Kniebeugen. */
+  deepRecord: number;
+  /** Tagesziel je Woche, nach ihrem Montag. */
+  goals: Record<string, number>;
   /** Gibt es erst seit der Statistik, ältere Tage fehlen. */
   log: Record<string, DayLog>;
   /** Längste Serie am Stück je Übung. */
@@ -121,6 +127,9 @@ export const newGame = (): GameState => ({
   projectsDone: 0,
   built: noMaterials(),
   days: {},
+  deep: {},
+  deepRecord: 0,
+  goals: {},
   log: {},
   records: noCounts(),
   achievements: [],

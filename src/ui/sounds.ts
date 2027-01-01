@@ -13,17 +13,20 @@ export class Sounds {
   }
 
   /** Die Tonhöhe steigt mit der Serie, jede zehnte Wiederholung klingt länger. */
-  rep(exercise: ExerciseId, set: number): void {
+  rep(exercise: ExerciseId, set: number, deep = false): void {
     const note = SCALE[Math.min(SCALE.length - 1, (set - 1) % 10)]! * (set > 10 ? 1.122 : 1);
     if (exercise === 'plank') {
       if (set % 10 === 0) this.play([[784, 0.1], [1047, 0.2]]);
       else this.play([[392, 0.05]]);
     } else if (set % 10 === 0) this.play([[note * 0.75, 0.08], [note, 0.08], [note * 1.5, 0.3]]);
     else if (exercise === 'jumpingJack') this.play([[note * 1.2, 0.11]]);
+    else if (deep) this.play([[note, 0.07], [note * 1.335, 0.07], [note * 2, 0.22]]);
     else this.play([[note, 0.07], [note * 1.335, 0.15]]);
   }
   /** Die Presse setzt auf: Du bist tief genug. */
   stamp(): void { this.play([[130, 0.05], [75, 0.12]]); }
+  /** Tief genug für die anderthalbfache Wertung, noch bevor es wieder hochgeht. */
+  deep(): void { this.play([[247, 0.07], [370, 0.16]]); }
   record(): void { this.play([[784, 0.09], [988, 0.09], [1319, 0.3]]); }
   unlock(): void { this.play([[392, 0.14], [523, 0.14], [659, 0.14], [784, 0.14], [1047, 0.5]]); }
   /** Signal an einem Haltepunkt. */

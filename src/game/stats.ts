@@ -1,8 +1,7 @@
 import type { ExerciseId } from '../counter/types';
-import { CONFIG } from '../config';
 import { dayKey, weekDays } from './calendar';
 import { residents } from './city';
-import { pointsOfDay } from './points';
+import { goalOn, goalReachedOn, pointsOn } from './points';
 import { noCounts } from './state';
 import type { Counts, DayLog, GameState } from './state';
 
@@ -19,21 +18,27 @@ export interface Bucket {
   from: string;
   to: string;
   counts: Counts;
+  /** Davon tiefe Kniebeugen. */
+  deep: number;
   points: number;
   /** Tage mit mindestens einer Wiederholung. */
   trained: number;
   goals: number;
+  /** Tagesziel am ersten Tag des Abschnitts. */
+  goal: number;
   /** Längste Serie am Stück, 0 wenn nichts mitgezeichnet wurde. */
   best: Counts;
+  bestDeep: number;
   /** Letzter bekannter Stand, null vor Beginn der Aufzeichnung. */
   residents: number | null;
 }
 
-const entryOf = (s: GameState, day: string): DayLog => (s.log[day] ??= { best: noCounts(), residents: residents(s) });
+const entryOf = (s: GameState, day: string): DayLog => (s.log[day] ??= { best: noCounts(), deep: 0, residents: residents(s) });
 /** Merkt sich die beste Serie des Tages. */
-export function logSet(s: GameState, exercise: ExerciseId, day: string, set: number): void {
-  const { best } = entryOf(s, day);
-  best[exercise] = Math.max(best[exercise], set);
+export function logSet(s: GameState, exercise: ExerciseId, day: string, set: number, deepSet: number): void {
+  const entry = entryOf(s, day);
+  entry.best[exercise] = Math.max(entry.best[exercise], set);
+  entry.deep = Math.max(entry.deep, deepSet);
 }
 /** Merkt sich die Einwohnerzahl nach dem Bauen. */
 export function logCity(s: GameState, now: number): void {
@@ -63,20 +68,23 @@ function spans(s: GameState, range: StatsRange, now: number): Array<[from: strin
 export function statsBuckets(s: GameState, range: StatsRange, now: number): Bucket[] {
   const logged = Object.keys(s.log).sort();
   return spans(s, range, now).map(([from, to]) => {
-    const bucket: Bucket = { from, to, counts: noCounts(), points: 0, trained: 0, goals: 0, best: noCounts(), residents: null };
+    const bucket: Bucket = { from, to, counts: noCounts(), deep: 0, points: 0, trained: 0, goals: 0, goal: goalOn(s, from), best: noCounts(), bestDeep: 0, residents: null };
     for (const [day, counts] of Object.entries(s.days)) {
       if (day < from || day > to) continue;
-      const points = pointsOfDay(counts);
+      const points = pointsOn(s, day);
       for (const id of Object.keys(bucket.counts) as ExerciseId[]) bucket.counts[id] += counts[id];
+      bucket.deep += s.deep[day] ?? 0;
       bucket.points += points;
       if (points > 0) bucket.trained += 1;
-      if (points >= CONFIG.game.dailyGoal) bucket.goals += 1;
+      if (goalReachedOn(s, day)) bucket.goals += 1;
     }
     for (const day of logged) {
       if (day > to) break;
-      const { best, residents: count } = s.log[day]!;
+      const { best, deep, residents: count } = s.log[day]!;
       bucket.residents = count;
-      if (day >= from) for (const id of Object.keys(best) as ExerciseId[]) bucket.best[id] = Math.max(bucket.best[id], best[id]);
+      if (day < from) continue;
+      bucket.bestDeep = Math.max(bucket.bestDeep, deep);
+      for (const id of Object.keys(best) as ExerciseId[]) bucket.best[id] = Math.max(bucket.best[id], best[id]);
     }
     return bucket;
   });

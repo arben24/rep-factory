@@ -9,7 +9,7 @@ import type { CounterEvent, ExerciseId, RejectReason, TrackingProblem } from './
 
 export type TrackerEvent =
   | { type: 'ready' }
-  | { type: 'rep'; exercise: ExerciseId; count: number; amount: number; /** Länge der laufenden Serie. */ set: number }
+  | { type: 'rep'; exercise: ExerciseId; count: number; amount: number; /** Länge der laufenden Serie. */ set: number; /** Davon zuletzt tief in Folge, 0 wenn diese Wiederholung nicht tief war. */ deepSet: number }
   | { type: 'rejected'; exercise: ExerciseId; reason: RejectReason };
 
 /** So lange nach einer Armbewegung gehören Hinweise nicht zur Kniebeuge. */
@@ -37,6 +37,7 @@ export class ExerciseTracker {
   /** Übung, die das geführte Training gerade erwartet. Hilft nur der Anzeige, gezählt wird immer alles. */
   expected: ExerciseId | null = null;
   private now = 0;
+  private deepSet = 0;
 
   /** Ist die Person gerade in Stützhaltung? */
   get onFloor(): boolean {
@@ -114,12 +115,15 @@ export class ExerciseTracker {
   private report(event: CounterEvent, exercise: ExerciseId, t: number): TrackerEvent {
     if (event.type === 'rejected') return { ...event, exercise };
     this.counts[exercise] += event.amount;
+    const set = this.sets.add(exercise, event.amount, t);
+    if (exercise === 'squat') this.deepSet = !event.deep ? 0 : set === event.amount ? 1 : this.deepSet + 1;
     return {
       type: 'rep',
       exercise,
       count: this.counts[exercise],
       amount: event.amount,
-      set: this.sets.add(exercise, event.amount, t),
+      set,
+      deepSet: exercise === 'squat' ? this.deepSet : 0,
     };
   }
 }

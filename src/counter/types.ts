@@ -7,7 +7,7 @@ export const EXERCISE_IDS: readonly ExerciseId[] = ['squat', 'jumpingJack', 'kne
 export type RejectReason = 'shallow' | 'too-fast' | 'too-slow' | 'moved' | 'asymmetric' | 'arms-low';
 
 export type CounterEvent =
-  | { type: 'rep'; count: number; /** 1, beim Plank die neuen Sekunden. */ amount: number }
+  | { type: 'rep'; count: number; /** 1, beim Plank die neuen Sekunden. */ amount: number; /** Kniebeuge mit waagerechten Oberschenkeln. */ deep?: boolean }
   | { type: 'rejected'; reason: RejectReason };
 
 export type TrackingProblem = 'no-person' | 'legs-hidden';
